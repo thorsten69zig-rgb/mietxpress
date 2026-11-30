@@ -622,3 +622,4 @@ select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
 .pstep span b{font-size:26px;font-weight:900;color:#f7c93f;line-height:1.1}
 .pstep span small{font-size:12px;color:#c9d3ea}
 .pstep .btn{width:64px;min-height:52px;font-size:28px;line-height:1;padding:0;flex:none}
+.pcnt{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px}.pcnt .chk{color:#fff;font-size:15px}

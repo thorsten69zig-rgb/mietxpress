@@ -1057,7 +1057,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 82')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 83')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -2183,18 +2183,21 @@
       (it.x || []).map((x) => h('div', { class: 'pextra' }, x)),
       h('span', { class: 'pk' }, 'Kaution ' + it.k + ' €' + (it.kp ? ' ' + it.kp : '')));
   }
-  // Telefon-Anfrage: Mietdauer aus Abhol-/Rückgabezeit. Abend-Abholung (ab 17 Uhr) und Morgen-Rückgabe (bis 12 Uhr) zählen den Randtag nicht mit; per +/- überschreibbar
+  // Telefon-Anfrage: Mietdauer = Kalendertage; Abhol- und Rückgabetag lassen sich per Haken ausnehmen (state.pxa / state.pxr), zusätzlich +/-
   function pCalc() {
     const vs = state.pvon; if (!vs) return { n: 0, auto: 0, note: '' };
     let last = state.pbis || vs; if (last < vs) last = vs;
     const base = diffDays(parse(last), parse(vs)) + 1, at = state.pvt || '10:00', rt = state.pbt || '21:00';
     let n = base; const notes = [];
-    if (at >= '17:00' && n > 1) { n--; notes.push('Abend-Abholung: ' + wd(vs) + ' zählt nicht'); }
-    if (rt <= '12:00' && last > vs && n > 1) { n--; notes.push('Rückgabe morgens: ' + wd(last) + ' zählt nicht'); }
-    const man = state.pdays > 0 && state.pdk === vs + '|' + last + '|' + at + '|' + rt;
+    if (last > vs) {
+      if (state.pxa) { n--; notes.push(wd(vs) + ' (Abholtag) zählt nicht'); }
+      if (state.pxr) { n--; notes.push(wd(last) + ' (Rückgabetag) zählt nicht'); }
+      if (n < 1) n = 1;
+    }
+    const man = state.pdays > 0 && state.pdk === pKey();
     return { n: man ? state.pdays : n, auto: n, note: man ? 'von Hand geändert (automatisch: ' + n + ')' : notes.join(' · ') };
   }
-  const pKey = () => { const vs = state.pvon || '', last = (state.pbis && state.pbis >= vs) ? state.pbis : vs; return vs + '|' + last + '|' + (state.pvt || '10:00') + '|' + (state.pbt || '21:00'); };
+  const pKey = () => { const vs = state.pvon || '', last = (state.pbis && state.pbis >= vs) ? state.pbis : vs; return vs + '|' + last + '|' + (state.pxa ? 1 : 0) + (state.pxr ? 1 : 0); };
   const tierOfDays = (n) => (n >= 4 ? 3 : Math.max(0, n - 1));
   function dayOptions(sel) {
     const o = [];
@@ -2232,7 +2235,10 @@
           h('button', { class: 'btn sec', 'aria-label': 'Einen Tag weniger', onclick: () => { state.pdays = Math.max(1, n - 1); state.pdk = pKey(); paintPrices(); } }, '−'),
           h('span', {}, h('b', {}, n + (n === 1 ? ' Tag' : ' Tage')), h('small', {}, TIERS[tier][1])),
           h('button', { class: 'btn sec', 'aria-label': 'Einen Tag mehr', onclick: () => { state.pdays = n + 1; state.pdk = pKey(); paintPrices(); } }, '+')),
-        calc.note ? h('div', { class: 'pextra' }, calc.note) : null));
+        last > vs ? h('div', { class: 'pcnt' },
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.pxa ? null : '', onchange: (e) => { state.pxa = !e.target.checked; paintPrices(); } }), h('span', {}, 'Abholtag ' + wd(vs) + ' zählt')),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.pxr ? null : '', onchange: (e) => { state.pxr = !e.target.checked; paintPrices(); } }), h('span', {}, 'Rückgabetag ' + wd(last) + ' zählt'))) : null,
+        calc.note && state.pdays > 0 && calc.note.indexOf('von Hand') > -1 ? h('div', { class: 'pextra' }, calc.note) : null));
     }
     if (state.pmode !== 'karten') {
       const last0 = (bs < vs ? vs : bs) || vs, n0 = vs ? diffDays(parse(last0), parse(vs)) + 1 : 1;
@@ -2326,7 +2332,7 @@
   }
   function quickDates() {
     const t0 = today0(), dow = (t0.getDay() + 6) % 7, fr = addDays(t0, (4 - dow + 7) % 7);
-    const set = (a, b) => { state.pvon = a; state.pbis = b; state.pvt = '10:00'; state.pbt = '21:00'; render(); };
+    const set = (a, b) => { state.pxa = false; state.pxr = false; state.pvon = a; state.pbis = b; state.pvt = '10:00'; state.pbt = '21:00'; render(); };
     const cur = (state.pvon || '') + '|' + (state.pbis || '');
     return h('div', { class: 'chips qd' }, [
       ['Heute', iso(t0), ''],
@@ -2346,8 +2352,8 @@
       oninput: (e) => { state.priceQ = e.target.value; paintPrices(); } });
     if (state.pfree == null) { try { state.pfree = localStorage.getItem('mxPfree') !== '0'; } catch (e) { state.pfree = true; } }
     const mkSel = (opts, onch) => { const sl = document.createElement('select'); sl.className = 'inp wheel'; opts.forEach((o) => sl.append(o)); sl.addEventListener('change', () => onch(sl.value)); return sl; };
-    const bisD = mkSel(dayOptions(state.pbis), (v) => { state.pbis = v; if (v && state.pvon && v < state.pvon) { state.pvon = v; vonD.value = v; } paintPrices(); });
-    const vonD = mkSel(dayOptions(state.pvon), (v) => { state.pvon = v; if (!v) state.pbis = ''; else if (!state.pbis || state.pbis < v) { state.pbis = v; bisD.value = v; } paintPrices(); });
+    const bisD = mkSel(dayOptions(state.pbis), (v) => { state.pxa = false; state.pxr = false; state.pbis = v; if (v && state.pvon && v < state.pvon) { state.pvon = v; vonD.value = v; } paintPrices(); });
+    const vonD = mkSel(dayOptions(state.pvon), (v) => { state.pxa = false; state.pxr = false; state.pvon = v; if (!v) state.pbis = ''; else if (!state.pbis || state.pbis < v) { state.pbis = v; bisD.value = v; } paintPrices(); });
     const vonT = mkSel(timeOptions(state.pvt || '10:00'), (v) => { state.pvt = v; paintPrices(); });
     const bisT = mkSel(timeOptions(state.pbt || '21:00'), (v) => { state.pbt = v; paintPrices(); });
     main.append(
@@ -2356,7 +2362,7 @@
         h('div', { class: 'prow' }, h('b', {}, 'Rückgabe'), bisD, bisT),
         h('div', { class: 'prow2' },
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.pfree ? '' : null, onchange: (e) => { state.pfree = e.target.checked; try { localStorage.setItem('mxPfree', e.target.checked ? '1' : '0'); } catch (x) {} paintPrices(); } }), h('span', {}, 'Nur freie Produkte')),
-          h('button', { class: 'btn sec', style: 'width:auto;padding:0 12px', onclick: () => { state.pvon = ''; state.pbis = ''; state.pvt = '10:00'; state.pbt = '21:00'; state.pdays = null; state.priceQ = ''; vonD.value = ''; bisD.value = ''; vonT.value = '10:00'; bisT.value = '21:00'; qi.value = ''; paintPrices(); } }, 'Leeren'))),
+          h('button', { class: 'btn sec', style: 'width:auto;padding:0 12px', onclick: () => { state.pxa = false; state.pxr = false; state.pvon = ''; state.pbis = ''; state.pvt = '10:00'; state.pbt = '21:00'; state.pdays = null; state.priceQ = ''; vonD.value = ''; bisD.value = ''; vonT.value = '10:00'; bisT.value = '21:00'; qi.value = ''; paintPrices(); } }, 'Leeren'))),
       quickDates(),
       h('div', { class: 'seg' }, [['kacheln', 'Kacheln'], ['karten', 'Karten']].map((m) => h('button', { class: (state.pmode !== 'karten' ? 'kacheln' : 'karten') === m[0] ? 'on' : '', onclick: () => { state.pmode = m[0]; try { localStorage.setItem('mxPmode', m[0]); } catch (e) {} render(); } }, m[1]))),
       h('div', { class: 'chips' }, PRICES.map((g, gi) => h('button', { onclick: () => { const e = document.getElementById('pc-' + gi); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, g.short))),
