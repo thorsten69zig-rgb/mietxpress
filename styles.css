@@ -609,8 +609,8 @@ input[type=date],select.inp{min-width:0;max-width:100%;width:100%}
 @media (max-width:899px){.wrap.breit.v-monat{max-width:640px;padding-left:14px;padding-right:14px}}
 
 /* v82: Telefon-Anfrage in Frei & Preis */
-.prow{display:grid;grid-template-columns:92px minmax(0,1fr) 118px;gap:8px;align-items:center}
-.prow b{font-size:15px}
+.ptrow{display:grid;grid-template-columns:92px minmax(0,1fr) 118px;gap:8px;align-items:center}
+.ptrow b{font-size:15px}
 select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
 .prow2{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .pinfo.bigi{background:var(--navy,#1a2340);color:#fff;border-radius:14px;padding:12px 14px;margin:6px 0}
@@ -623,3 +623,15 @@ select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
 .pstep span small{font-size:12px;color:#c9d3ea}
 .pstep .btn{width:64px;min-height:52px;font-size:28px;line-height:1;padding:0;flex:none}
 .pcnt{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px}.pcnt .chk{color:#fff;font-size:15px}
+
+/* v84: Preiszusammensetzung */
+.pz{margin:8px 0 2px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.02)}
+.pzh{display:flex;justify-content:space-between;width:100%;background:none;border:0;padding:6px 10px;font-size:12px;font-weight:700;color:var(--muted);text-align:left}
+.pzb{padding:0 10px 7px}
+.pzl{font-size:12px;line-height:1.35;color:var(--text);opacity:.85}
+.pzl.mute{opacity:.6}.pzl.neg{color:#b45309}
+.pzl.sum{font-weight:800;margin-top:3px;padding-top:3px;border-top:1px dashed var(--line);opacity:1}
+.packl{font-size:13px;font-weight:700;color:var(--accent);margin:2px 0 4px}
+.prow .pr{width:84px;flex:none;text-align:right}
+.prow.xrow input.xn{flex:1;min-width:0}
+.sumrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-weight:700}

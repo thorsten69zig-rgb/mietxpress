@@ -480,6 +480,53 @@
     if (pos.length <= 1 && base.indexOf(',') < 0) { const m = /(\d+)\s*(?:Stück|Stk)/i.exec(b.notiz || ''); if (m && Number(m[1]) > 1) return m[1] + '× ' + base; }
     return base;
   }
+  // ===== Preiszusammensetzung: Positionen mit Einzelpreis (je Stück für die ganze Mietzeit) + Zusatzposten (Fluid, Transport, Rabatt) =====
+  const PACK_SKIP = /transport|lieferung|anfahrt|reinigung|rabatt|pfand|kaution/i;
+  const mfmt = (n) => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
+  function exTrim(b) {
+    return (Array.isArray(b.extras) ? b.extras : []).map((x) => {
+      const name = String((x && x.name) || '').trim(); let pr = toNum(x && x.preis);
+      if (/^rabatt/i.test(name) && pr > 0) pr = -pr;
+      return { name, q: Math.max(1, Math.round(toNum(x && x.anzahl)) || 1), pr };
+    }).filter((x) => x.name && x.pr);
+  }
+  function priceParts(b) {
+    const n = Math.max(1, diffDays(parse(b.ende || b.start || iso(new Date())), parse(b.start || iso(new Date()))) + 1);
+    const pos = (Array.isArray(b.positionen) ? b.positionen : []).filter((p) => p && p.artikel);
+    const lines = []; let sum = 0, priced = false;
+    pos.forEach((p) => {
+      const q = Math.max(1, Number(p.anzahl) || 1), pr = toNum(p.preis);
+      if (pr > 0) { priced = true; sum += q * pr; lines.push({ t: q + '× ' + p.artikel + (n > 1 ? ' (' + n + ' Tage)' : '') + ' · ' + q + '× ' + mfmt(pr) + ' = ' + mfmt(q * pr) }); }
+      else lines.push({ t: q + '× ' + p.artikel, mute: true });
+    });
+    exTrim(b).forEach((x) => {
+      const tot = x.q * x.pr; sum += tot; priced = true;
+      if (x.pr < 0) lines.push({ t: x.name + ' · −' + mfmt(-tot), neg: true });
+      else lines.push({ t: x.q + '× ' + x.name + (x.q > 1 ? ' · ' + x.q + '× ' + mfmt(x.pr) + ' = ' + mfmt(tot) : ' · ' + mfmt(tot)) });
+    });
+    return { lines, sum, priced, n };
+  }
+  function packText(b) {
+    const ex = exTrim(b).filter((x) => x.pr > 0 && !PACK_SKIP.test(x.name));
+    if (!ex.length) return '';
+    const pos = (Array.isArray(b.positionen) ? b.positionen : []).filter((p) => p && p.artikel).map((p) => (Number(p.anzahl) || 1) + '× ' + abbrArt(p.artikel));
+    return pos.concat(ex.map((x) => x.q + '× ' + x.name)).join(', ');
+  }
+  const packLine = (b) => { const t = packText(b); return t ? h('div', { class: 'packl' }, 'Mitnehmen: ' + t) : null; };
+  function pzBox(b) {
+    const P = priceParts(b); if (!P.priced) return null;
+    const key = 'pzc' + b.id, closed = !!state.open[key];
+    const diff = toNum(b.preis) > 0 && Math.abs(P.sum - toNum(b.preis)) > 0.005;
+    return h('div', { class: 'pz' },
+      h('button', { class: 'pzh', onclick: (ev) => { ev.stopPropagation(); state.open[key] = !closed; render(); } }, h('span', {}, 'Preis-Zusammensetzung'), h('i', {}, closed ? '▾' : '▴')),
+      closed ? null : h('div', { class: 'pzb' }, P.lines.map((l) => h('div', { class: 'pzl' + (l.mute ? ' mute' : '') + (l.neg ? ' neg' : '') }, l.t)),
+        h('div', { class: 'pzl sum' }, 'Summe ' + mfmt(P.sum) + (diff ? ' · Gesamtpreis abweichend: ' + mfmt(toNum(b.preis)) : ''))));
+  }
+  function listUnit(artikel, n) {
+    if (n > 3) return null; let r = null;
+    PRICES.forEach((g) => g.items.forEach((it) => { if (it.inv === artikel) r = it.p[n - 1]; }));
+    return r;
+  }
   function pkgInfo(b) {
     const t = String(b.notiz || ''), out = [];
     const w = t.match(/Wochenendpaket\s*(Fr\s*[–-]\s*So|Fr\s*[–-]\s*Sa|Sa\s*[–-]\s*So)?/i);
@@ -536,12 +583,14 @@
         h('div', { class: 'top' }, h('span', { class: 'when ' + due.c }, due.t),
           h('span', { class: 'tr' }, isKombi(b) ? h('span', { class: 'kombi' }, 'KOMBI') : null, h('span', { class: 'chip st-' + b.status }, stLabel))),
         h('div', { class: 'name' }, artLine(b) || '(ohne Artikel)'),
+        packLine(b),
         h('div', { class: 'art' }, (b.name || '(ohne Name)') + (sp ? ' 🚫' : '')),
         pkgInfo(b).length ? h('div', { class: 'pkgrow' }, pkgInfo(b).map((p) => h('span', { class: 'pkg ' + p.k, title: p.d }, (p.k === 'wk' ? '📦 ' : '') + p.t + (p.d ? ' (' + p.d + ')' : '')))) : null,
         h('div', { class: 'tl' }, h('b', {}, 'Abholung'), ' ' + wd(b.start) + ' ' + fmtD(b.start) + ' · ' + hhmm(b.abholzeit || b.zeit)),
         h('div', { class: 'tl' }, h('b', {}, 'Rückgabe'), ' ' + wd(b.ende || b.start) + ' ' + fmtD(b.ende || b.start) + ' · ' + hhmm(b.rueckzeit), h('span', { class: 'dayc' }, days + (days === 1 ? ' Tag' : ' Tage'))),
         h('div', { class: 'money' }, money('Gesamtpreis', eur0(b.preis)), money('Anzahlung', eur0(b.anzahlung)), money(kLabel, b.kaution > 0 ? eur0(b.kaution) : '—')),
         (() => { const lp = listDev(b); return lp != null ? h('div', { class: 'devi' }, '⚠ Preis weicht von der Preisliste ab (Liste: ' + eur0(lp) + ')') : null; })(),
+        pzBox(b),
         payOpen && total > 0 ? h('div', { class: 'pay' }, h('div', {}, h('div', {}, 'Bei Abholung zu zahlen'), h('small', {}, payParts)), h('b', {}, eur0(total))) : null,
         payOpen && total === 0 && b.preis > 0 ? h('div', { class: 'pay ok' }, '✓ Alles bezahlt') : null,
         (b.plattform || b.adresse) ? h('div', { class: 'srcrow' },
@@ -1057,7 +1106,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 83')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 84')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -1154,7 +1203,9 @@
       d.positionen = d.id ? Avail.positionsOf(d, state.arts).map((p) => ({ artikel: p.artikel, anzahl: p.anzahl })) : [];
     }
     if (d.abholzeit == null) d.abholzeit = '';
+    if (!Array.isArray(d.extras)) d.extras = [];
     state.edit = { d, orig: b ? b.status : null, err: null, warnEl: null };
+    { const P0 = priceParts(d); if (d.id && P0.priced && Math.abs(P0.sum - toNum(d.preis)) > 0.005) state.edit.preisMan = true; }
     render();
   }
   function closeEdit() { state.edit = null; render(); }
@@ -1211,19 +1262,25 @@
     });
     return { n, preis: ok ? preis : null, kaut };
   }
+  function syncSum() {
+    const e = state.edit; if (!e) return;
+    const P = priceParts(e.d);
+    if (e.sumEl) e.sumEl.textContent = P.priced ? 'Summe: ' + mfmt(P.sum) : '';
+    if (P.priced && !e.preisMan && e.preisEl) { e.d.preis = P.sum; e.preisEl.value = String(P.sum).replace('.', ','); }
+  }
   function autoCalc(force) {
     const e = state.edit; if (!e || !e.preisEl) return;
     const d = e.d, c = calcPrice(d);
     const may = (k) => force || (!e[k + 'Man'] && (!d.id || !toNum(d[k])));
     if (!c) { if (e.hintEl) e.hintEl.textContent = ''; return; }
-    if (c.preis != null && may('preis')) { d.preis = c.preis; e.preisEl.value = String(c.preis); }
+    if (c.preis != null && may('preis') && !priceParts(d).priced) { d.preis = c.preis; e.preisEl.value = String(c.preis); }
     if (may('kaution')) { d.kaution = c.kaut; e.kautEl.value = String(c.kaut); if (c.kaut > 0 && d.kautionStatus === 'keine') { d.kautionStatus = 'offen'; if (e.kstEl) e.kstEl.value = 'offen'; } }
     if (e.hintEl) e.hintEl.textContent = c.preis == null ? c.n + ' Tage: Preis auf Anfrage, bitte von Hand eintragen. Kaution ' + c.kaut + ' € automatisch.' : 'Automatisch nach Preisliste: ' + c.n + (c.n === 1 ? ' Tag' : ' Tage') + ' = ' + c.preis + ' €, Kaution ' + c.kaut + ' €. Du kannst die Felder überschreiben.';
   }
   function paintWarn() {
     const e = state.edit;
     if (!e || !e.warnEl) return;
-    autoCalc(false);
+    autoCalc(false); syncSum();
     const w = editWarnings(e.d);
     e.warnEl.replaceChildren(...w.map((t) => h('div', {}, '⚠ ' + t)));
     e.warnEl.style.display = w.length ? '' : 'none';
@@ -1252,7 +1309,8 @@
       id: d.id || newId(), name: String(d.name).trim(), telefon: String(d.telefon).trim(), email: String(d.email || '').trim(), adresse: String(d.adresse || '').trim(),
       preis: toNum(d.preis), anzahlung: toNum(d.anzahlung), kaution: toNum(d.kaution),
       artikel: d.positionen.length ? '' : String(d.artikel || '').trim(),
-      positionen: d.positionen.length ? d.positionen.map((p) => ({ artikel: p.artikel, anzahl: Number(p.anzahl) || 1 })) : null,
+      positionen: d.positionen.length ? d.positionen.map((p) => (toNum(p.preis) > 0 ? { artikel: p.artikel, anzahl: Number(p.anzahl) || 1, preis: toNum(p.preis) } : { artikel: p.artikel, anzahl: Number(p.anzahl) || 1 })) : null,
+      extras: (() => { const x = exTrim(d).map((y) => ({ name: y.name, anzahl: y.q, preis: y.pr })); return x.length ? x : null; })(),
       erstellt: d.erstellt || iso(today0())
     });
     if (b.kaution > 0 && (!b.kautionStatus || b.kautionStatus === 'keine')) b.kautionStatus = 'offen';
@@ -1326,6 +1384,8 @@
           [h('option', { value: '' }, 'Artikel wählen …')].concat(names.map((n) => h('option', { value: n, selected: n === p.artikel ? '' : null }, n)))),
         h('input', { class: 'inp num', type: 'number', min: '1', inputmode: 'numeric', value: String(p.anzahl || 1),
           oninput: (ev) => { p.anzahl = Math.max(1, parseInt(ev.target.value, 10) || 1); paintWarn(); } }),
+        h('input', { class: 'inp pr', type: 'text', inputmode: 'decimal', placeholder: (() => { const nn = Math.max(1, diffDays(parse(d.ende || d.start), parse(d.start)) + 1), lu = listUnit(p.artikel, nn); return lu != null ? String(lu) + ' €' : '€ je Stück'; })(), value: p.preis == null || p.preis === '' ? '' : String(p.preis).replace('.', ','),
+          oninput: (ev) => { p.preis = ev.target.value; paintWarn(); } }),
         h('button', { class: 'x', 'aria-label': 'Artikel entfernen', onclick: () => { d.positionen.splice(i, 1); paintEdit(); } }, '✕'));
     });
 
@@ -1358,6 +1418,22 @@
         prow,
         h('button', { class: 'btn sec', onclick: () => { d.positionen.push({ artikel: '', anzahl: 1 }); paintEdit(); } }, '+ Artikel hinzufügen'),
         warnEl),
+      h('div', { class: 'box' },
+        h('div', { class: 'ct' }, 'Zusatzposten (Fluid, Transport, Rabatt …)'),
+        (d.extras || []).map((x, i) => h('div', { class: 'prow xrow' },
+          h('input', { class: 'inp xn', type: 'text', placeholder: 'Bezeichnung', value: x.name || '', oninput: (ev) => { x.name = ev.target.value; paintWarn(); } }),
+          h('input', { class: 'inp num', type: 'number', min: '1', inputmode: 'numeric', value: String(x.anzahl || 1), oninput: (ev) => { x.anzahl = Math.max(1, parseInt(ev.target.value, 10) || 1); paintWarn(); } }),
+          h('input', { class: 'inp pr', type: 'text', inputmode: 'decimal', placeholder: '€ je Stück', value: x.preis == null || x.preis === '' ? '' : String(x.preis).replace('.', ','), oninput: (ev) => { x.preis = ev.target.value; paintWarn(); } }),
+          h('button', { class: 'x', 'aria-label': 'Zusatzposten entfernen', onclick: () => { d.extras.splice(i, 1); paintEdit(); } }, '✕'))),
+        h('div', { class: 'two' },
+          h('button', { class: 'btn sec', onclick: () => { d.extras.push({ name: '', anzahl: 1, preis: '' }); paintEdit(); } }, '+ Zusatzposten'),
+          h('button', { class: 'btn sec', onclick: () => { d.extras.push({ name: 'Rabatt', anzahl: 1, preis: '' }); paintEdit(); } }, '+ Rabatt')),
+        h('div', { class: 'sumrow' }, (e.sumEl = h('span', {})),
+          h('button', { class: 'btn sec sm', onclick: () => {
+            const nn = Math.max(1, diffDays(parse(d.ende || d.start), parse(d.start)) + 1);
+            d.positionen.forEach((p) => { if (p.artikel && !(toNum(p.preis) > 0)) { const lu = listUnit(p.artikel, nn); if (lu != null) p.preis = lu; } });
+            e.preisMan = false; paintEdit();
+          } }, 'Listenpreise je Stück eintragen'))),
       h('div', { class: 'box' },
         h('div', { class: 'pdates' }, fld('Preis (€)', (e.preisEl = txt('preis', { inputmode: 'decimal', oninput: (ev) => { d.preis = ev.target.value; e.preisMan = true; const c = calcPrice(d); if (e.hintEl && c && c.preis != null) e.hintEl.textContent = toNum(d.preis) !== c.preis ? '⚠ Weicht von der Preisliste ab (Liste: ' + c.preis + ' €).' : 'Entspricht der Preisliste.'; } }))), fld('Anzahlung (€)', txt('anzahlung', { inputmode: 'decimal' }))),
         h('div', { class: 'pdates' }, fld('Kaution (€)', (e.kautEl = txt('kaution', { inputmode: 'decimal', oninput: (ev) => { d.kaution = ev.target.value; e.kautionMan = true; } }))),
@@ -1403,6 +1479,7 @@
     const sm = sperrMatch(b);
     const slip = h('div', { class: 'slip' },
       row('Mietgegenstand', artLine(b) || '–'),
+      packText(b) ? row('Mitnehmen', packText(b)) : null,
       row('Mietdatum', fmtDE(b.start) + (n > 1 ? ' – ' + fmtDE(b.ende) : '')),
       row('Uhrzeit', b.abholzeit ? b.abholzeit + ' Uhr' : 'Zeit offen'),
       row('Wochentag', s.toLocaleDateString('de-DE', { weekday: 'long' })),
@@ -1436,7 +1513,7 @@
     return h('div', { class: 'ov', id: 'pickupov' }, h('div', { class: 'ovin' },
       h('div', { class: 'ovtop' }, h('h2', {}, 'Abholung'), h('button', { class: 'btn sec', onclick: closePickup }, 'Schließen')),
       sm ? h('div', { class: 'warnbox err2' }, '🚫 Gesperrter Kunde' + (sm.grund ? ' – ' + sm.grund : '')) : null,
-      slip, due, acts, h('div', { style: 'height:10px' }), info));
+      slip, pzBox(b), due, acts, h('div', { style: 'height:10px' }), info));
   }
 
   // --- Mietvertrag (PDF-Vorlage im Browser ausfüllen, funktioniert offline) ---
@@ -1509,16 +1586,17 @@
     });
     // Zusätzliche Leistungen / Pakete (Tabelle Seite 2, Zeilen ab 160 pt, Höhe 23,6 pt)
     const exRe = /\+\s*([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß ]*?Paket(?:\s*\d+)?|Extra:\s*[^()€+\n]*?)\s*(?:\(([^)]*)\))?\s*(\d+(?:[.,]\d+)?)\s*€/g;
-    let xm, xi = 0, exSum = 0; const ntxt = String(b.notiz || '');
-    while ((xm = exRe.exec(ntxt)) && xi < 3) {
-      const exVal = Number(xm[3].replace(',', '.')); exSum += exVal;
-      const price = deMoney(exVal);
-      const top = 160 + xi * 23.6 + 15.5;
-      T(p2, 50, top, xm[1].replace(/^Extra:\s*/, '').trim() + (xm[2] ? ' (' + xm[2].trim() + ')' : ''), 9);
-      T(p2, 392, top, '1', 9);
+    let xm; const ntxt = String(b.notiz || ''); const exRows = [];
+    exTrim(b).forEach((x) => exRows.push({ name: x.name, q: x.q, tot: x.q * x.pr }));
+    while ((xm = exRe.exec(ntxt))) exRows.push({ name: xm[1].replace(/^Extra:\s*/, '').trim() + (xm[2] ? ' (' + xm[2].trim() + ')' : ''), q: 1, tot: Number(xm[3].replace(',', '.')) });
+    const exSum = exRows.reduce((a0, r) => a0 + r.tot, 0);
+    const shown = exRows.length > 3 ? exRows.slice(0, 2).concat([{ name: 'Weitere Zusatzposten (' + (exRows.length - 2) + ')', q: 1, tot: exRows.slice(2).reduce((a0, r) => a0 + r.tot, 0) }]) : exRows;
+    shown.forEach((r, xi) => {
+      const price = deMoney(r.tot), top = 160 + xi * 23.6 + 15.5;
+      T(p2, 50, top, r.name, 9);
+      T(p2, 392, top, String(r.q), 9);
       T(p2, 522 - font.widthOfTextAtSize(price, 9), top, price, 9);
-      xi++;
-    }
+    });
     T(p2, 47, 116.5, deMoney(Math.max(0, (Number(b.preis) || 0) - exSum))); // Mietgebühr ohne die separat aufgeführten Zusatzpakete
     T(p2, 171, 116.5, deMoney(b.kaution));
     T(p2, 286, 116.5, deMoney(0));
@@ -2358,8 +2436,8 @@
     const bisT = mkSel(timeOptions(state.pbt || '21:00'), (v) => { state.pbt = v; paintPrices(); });
     main.append(
       h('div', { class: 'pfilter' }, qi,
-        h('div', { class: 'prow' }, h('b', {}, 'Abholung'), vonD, vonT),
-        h('div', { class: 'prow' }, h('b', {}, 'Rückgabe'), bisD, bisT),
+        h('div', { class: 'ptrow' }, h('b', {}, 'Abholung'), vonD, vonT),
+        h('div', { class: 'ptrow' }, h('b', {}, 'Rückgabe'), bisD, bisT),
         h('div', { class: 'prow2' },
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.pfree ? '' : null, onchange: (e) => { state.pfree = e.target.checked; try { localStorage.setItem('mxPfree', e.target.checked ? '1' : '0'); } catch (x) {} paintPrices(); } }), h('span', {}, 'Nur freie Produkte')),
           h('button', { class: 'btn sec', style: 'width:auto;padding:0 12px', onclick: () => { state.pxa = false; state.pxr = false; state.pvon = ''; state.pbis = ''; state.pvt = '10:00'; state.pbt = '21:00'; state.pdays = null; state.priceQ = ''; vonD.value = ''; bisD.value = ''; vonT.value = '10:00'; bisT.value = '21:00'; qi.value = ''; paintPrices(); } }, 'Leeren'))),
@@ -2629,6 +2707,7 @@
   function listDev(b) {
     if (!(Number(b.preis) > 0) || ['angefragt', 'bestaetigt', 'abgeholt'].indexOf(b.status) < 0) return null;
     if (/paket/i.test((b.notiz || '') + ' ' + (b.artikel || ''))) return null;
+    if (priceParts(b).priced) return null;
     const pos = Avail.positionsOf(b, state.arts).map((p) => ({ artikel: p.artikel, anzahl: p.anzahl }));
     const c = calcPrice({ start: b.start, ende: b.ende || b.start, positionen: pos });
     return c && c.preis != null && c.preis !== Number(b.preis) ? c.preis : null;
