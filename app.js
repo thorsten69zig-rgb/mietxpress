@@ -718,6 +718,15 @@
     });
     return s;
   }
+  // Kurzform für die Kacheln im Monatsraster (auch bei abweichender Schreibweise der Artikelnamen)
+  function abbrTile(t) {
+    let s = abbrArt(t);
+    [[/Gl[üu]hweinkocher\s*\/\s*Wasserkocher/g, 'Glühwein'], [/Gl[üu]hweinkocher/g, 'Glühwein'], [/Speisew[äa]rmer\s*\([^)]*\)/g, 'Speisewärmer'], [/Speisew[äa]rmer\s*\/\s*W[äa]rmeb[eh]*[äa]lter/gi, 'Speisewärmer'],
+      [/Schneemaschine(\s*\/\s*Schaumkanone)?(\s+Snow)?/g, 'Schnee'], [/Nebelmaschine(\s+Fog)?(\s+Beamz)?/g, 'Nebel'], [/Party-K[üu]hlschrank(\s*\/\s*Akku-K[üu]hlbox)?/g, 'Kühlschrank'],
+      [/Bierzeltgarnitur/g, 'Bierzelt'], [/Aperol Spritz Maschine/g, 'Aperol'], [/Popcornmaschine(\s+Star)?/g, 'Popcorn'], [/Zuckerwattenmaschine(\s+Sweet)?/g, 'Zuckerwatte'],
+      [/Slush Eis Maschine(\s+Ninja)?/g, 'Slush'], [/Cr[eê]pes Maschine(\s+Paris)?/gi, 'Crêpes']].forEach((p) => { s = s.replace(p[0], p[1]); });
+    return s;
+  }
   function shortArt(t) {
     const p = String(t).split(/\s*[,+&]\s*|\s+und\s+/).filter(Boolean);
     return p.length > 1 ? p[0] + ' +' + (p.length - 1) : p[0] || '';
@@ -762,7 +771,7 @@
         list.slice(0, bShown).map((b) => {
           const col = bookCatColor(b);
           return h('span', { class: 'pc' + (b.status === 'zurueck' ? ' done' : ''), style: 'border-left:4px solid ' + col + ';background:' + col + '66' },
-            h('span', { class: 'pn' }, abbrArt(artLine(b)) || b.name || '—'),
+            h('span', { class: 'pn' }, abbrTile(artLine(b)) || b.name || '—'),
             (b.start === ds ? (b.abholzeit || b.zeit || '') : (b.ende === ds ? (b.rueckzeit || '') : '')) ? h('span', { class: 'pt' }, (b.start === ds ? '↑ ' + (b.abholzeit || b.zeit) : '↓ ' + b.rueckzeit)) : null,
             b.start === ds && b.preis - b.anzahlung > 0 ? h('span', { class: 'po' }, 'Offen ' + eur(b.preis - b.anzahlung)) : null);
         }),
@@ -1135,7 +1144,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 89')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 90')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
