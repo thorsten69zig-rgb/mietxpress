@@ -491,7 +491,7 @@
     }).filter((x) => x.name && x.pr);
   }
   function priceParts(b) {
-    const n = Math.max(1, diffDays(parse(b.ende || b.start || iso(new Date())), parse(b.start || iso(new Date()))) + 1);
+    const n = Number(b.tage) > 0 ? Number(b.tage) : Math.max(1, diffDays(parse(b.ende || b.start || iso(new Date())), parse(b.start || iso(new Date()))) + 1); // tage = berechnete Tage (kann kürzer sein als der Kalenderzeitraum)
     const pos = (Array.isArray(b.positionen) ? b.positionen : []).filter((p) => p && p.artikel);
     const lines = []; let sum = 0, priced = false;
     pos.forEach((p) => {
@@ -1106,7 +1106,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 84')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 85')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -1588,7 +1588,8 @@
     const exRe = /\+\s*([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß ]*?Paket(?:\s*\d+)?|Extra:\s*[^()€+\n]*?)\s*(?:\(([^)]*)\))?\s*(\d+(?:[.,]\d+)?)\s*€/g;
     let xm; const ntxt = String(b.notiz || ''); const exRows = [];
     exTrim(b).forEach((x) => exRows.push({ name: x.name, q: x.q, tot: x.q * x.pr }));
-    while ((xm = exRe.exec(ntxt))) exRows.push({ name: xm[1].replace(/^Extra:\s*/, '').trim() + (xm[2] ? ' (' + xm[2].trim() + ')' : ''), q: 1, tot: Number(xm[3].replace(',', '.')) });
+    const hasStruct = exRows.length > 0; // strukturierte Zusatzposten haben Vorrang vor Zeilen aus der Notiz
+    while (!hasStruct && (xm = exRe.exec(ntxt))) exRows.push({ name: xm[1].replace(/^Extra:\s*/, '').trim() + (xm[2] ? ' (' + xm[2].trim() + ')' : ''), q: 1, tot: Number(xm[3].replace(',', '.')) });
     const exSum = exRows.reduce((a0, r) => a0 + r.tot, 0);
     const shown = exRows.length > 3 ? exRows.slice(0, 2).concat([{ name: 'Weitere Zusatzposten (' + (exRows.length - 2) + ')', q: 1, tot: exRows.slice(2).reduce((a0, r) => a0 + r.tot, 0) }]) : exRows;
     shown.forEach((r, xi) => {
@@ -2404,7 +2405,7 @@
   function bookFromTile(it, vs, bs, price) {
     openEdit(null);
     const d = state.edit.d, a = vs || d.start, e = (bs && bs >= a) ? bs : a;
-    d.start = a; d.ende = e; if (vs) { d.abholzeit = state.pvt || '10:00'; d.rueckzeit = state.pbt || '21:00'; } d.status = 'angefragt'; d.name = d.name || '(Name fehlt)'; d.positionen = [{ artikel: it.inv, anzahl: 1 }];
+    d.start = a; d.ende = e; if (vs) { d.abholzeit = state.pvt || '10:00'; d.rueckzeit = state.pbt || '21:00'; } d.status = 'angefragt'; if (vs) d.tage = pCalc().n; d.name = d.name || '(Name fehlt)'; d.positionen = [{ artikel: it.inv, anzahl: 1 }];
     d.preis = price; d.kaution = it.k; d.kautionStatus = 'offen';
     render();
   }
