@@ -607,3 +607,18 @@ input[type=date],select.inp{min-width:0;max-width:100%;width:100%}
 .breit .pc .pt,.breit .pc .po{font-size:12px}
 .breit .dow{font-size:14px}
 @media (max-width:899px){.wrap.breit.v-monat{max-width:640px;padding-left:14px;padding-right:14px}}
+
+/* v82: Telefon-Anfrage in Frei & Preis */
+.prow{display:grid;grid-template-columns:92px minmax(0,1fr) 118px;gap:8px;align-items:center}
+.prow b{font-size:15px}
+select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
+.prow2{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pinfo.bigi{background:var(--navy,#1a2340);color:#fff;border-radius:14px;padding:12px 14px;margin:6px 0}
+.pinfo.bigi .pdr{font-size:15px;margin-bottom:8px}
+.pinfo.bigi .pdr b{font-weight:800}
+.pinfo.bigi .pextra{color:#c9d3ea;margin-top:6px}
+.pstep{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pstep span{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pstep span b{font-size:26px;font-weight:900;color:#f7c93f;line-height:1.1}
+.pstep span small{font-size:12px;color:#c9d3ea}
+.pstep .btn{width:64px;min-height:52px;font-size:28px;line-height:1;padding:0;flex:none}

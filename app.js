@@ -1057,7 +1057,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 81')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 82')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -2183,22 +2183,61 @@
       (it.x || []).map((x) => h('div', { class: 'pextra' }, x)),
       h('span', { class: 'pk' }, 'Kaution ' + it.k + ' €' + (it.kp ? ' ' + it.kp : '')));
   }
+  // Telefon-Anfrage: Mietdauer aus Abhol-/Rückgabezeit. Abend-Abholung (ab 17 Uhr) und Morgen-Rückgabe (bis 12 Uhr) zählen den Randtag nicht mit; per +/- überschreibbar
+  function pCalc() {
+    const vs = state.pvon; if (!vs) return { n: 0, auto: 0, note: '' };
+    let last = state.pbis || vs; if (last < vs) last = vs;
+    const base = diffDays(parse(last), parse(vs)) + 1, at = state.pvt || '10:00', rt = state.pbt || '21:00';
+    let n = base; const notes = [];
+    if (at >= '17:00' && n > 1) { n--; notes.push('Abend-Abholung: ' + wd(vs) + ' zählt nicht'); }
+    if (rt <= '12:00' && last > vs && n > 1) { n--; notes.push('Rückgabe morgens: ' + wd(last) + ' zählt nicht'); }
+    const man = state.pdays > 0 && state.pdk === vs + '|' + last + '|' + at + '|' + rt;
+    return { n: man ? state.pdays : n, auto: n, note: man ? 'von Hand geändert (automatisch: ' + n + ')' : notes.join(' · ') };
+  }
+  const pKey = () => { const vs = state.pvon || '', last = (state.pbis && state.pbis >= vs) ? state.pbis : vs; return vs + '|' + last + '|' + (state.pvt || '10:00') + '|' + (state.pbt || '21:00'); };
+  const tierOfDays = (n) => (n >= 4 ? 3 : Math.max(0, n - 1));
+  function dayOptions(sel) {
+    const o = [];
+    const t = today0();
+    const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'Datum wählen'; o.push(ph);
+    if (sel && sel < iso(t)) { const op = document.createElement('option'); op.value = sel; op.textContent = wd(sel) + ' ' + fmtD(sel) + parse(sel).getFullYear(); op.selected = true; o.push(op); }
+    for (let i = 0; i < 420; i++) {
+      const d = addDays(t, i), ds = iso(d), op = document.createElement('option');
+      op.value = ds; op.textContent = (i === 0 ? 'Heute · ' : i === 1 ? 'Morgen · ' : '') + d.toLocaleDateString('de-DE', { weekday: 'short' }) + ' ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+      if (ds === sel) op.selected = true; o.push(op);
+    }
+    return o;
+  }
+  function timeOptions(sel) {
+    const o = [];
+    for (let m = 6 * 60; m <= 23 * 60 + 30; m += 30) {
+      const v = pad(Math.floor(m / 60)) + ':' + pad(m % 60), op = document.createElement('option');
+      op.value = v; op.textContent = v + ' Uhr'; if (v === sel) op.selected = true; o.push(op);
+    }
+    return o;
+  }
   let priceEls = null;
   function paintPrices() {
     if (!priceEls) return;
     const box = priceEls.pres, info = priceEls.pinfo;
     box.textContent = ''; info.textContent = '';
     const q = String(state.priceQ || '').trim().toLowerCase();
-    const vs = state.pvon, bs = state.pbis || state.pvon, tier = matchTier(vs, bs);
+    const hideNo = (it) => { if (!state.pfree || !vs) return false; const a = availOf(it, vs, bs); return !!(a && a.c === 'no'); };
+    const vs = state.pvon, bs = state.pbis || state.pvon, calc = pCalc(), tier = vs ? tierOfDays(calc.n) : -1;
     if (vs) {
-      const last = bs < vs ? vs : bs, n = diffDays(parse(last), parse(vs)) + 1;
-      info.append(h('div', { class: 'pinfo' }, h('b', {}, fmtD(vs) + (last !== vs ? ' – ' + fmtD(last) : '')),
-        ' · ' + n + (n === 1 ? ' Tag' : ' Tage') + ' · ', TIERS[tier][1]));
+      const last = bs < vs ? vs : bs, n = calc.n;
+      info.append(h('div', { class: 'pinfo bigi' },
+        h('div', { class: 'pdr' }, h('b', {}, wd(vs) + ' ' + fmtD(vs) + ' ' + (state.pvt || '10:00')), ' → ', h('b', {}, wd(last) + ' ' + fmtD(last) + ' ' + (state.pbt || '21:00'))),
+        h('div', { class: 'pstep' },
+          h('button', { class: 'btn sec', 'aria-label': 'Einen Tag weniger', onclick: () => { state.pdays = Math.max(1, n - 1); state.pdk = pKey(); paintPrices(); } }, '−'),
+          h('span', {}, h('b', {}, n + (n === 1 ? ' Tag' : ' Tage')), h('small', {}, TIERS[tier][1])),
+          h('button', { class: 'btn sec', 'aria-label': 'Einen Tag mehr', onclick: () => { state.pdays = n + 1; state.pdk = pKey(); paintPrices(); } }, '+')),
+        calc.note ? h('div', { class: 'pextra' }, calc.note) : null));
     }
     if (state.pmode !== 'karten') {
       const last0 = (bs < vs ? vs : bs) || vs, n0 = vs ? diffDays(parse(last0), parse(vs)) + 1 : 1;
       PRICES.forEach((g, gi) => {
-        const items = g.items.filter((it) => !q || (it.n + ' ' + g.cat).toLowerCase().indexOf(q) > -1);
+        const items = g.items.filter((it) => (!q || (it.n + ' ' + g.cat).toLowerCase().indexOf(q) > -1) && !hideNo(it));
         if (!items.length) return;
         box.append(h('div', { class: 'pcat', id: 'pc-' + gi }, g.cat));
         box.append(h('div', { class: 'tiles' }, items.map((it) => {
@@ -2219,7 +2258,7 @@
       return;
     }
     PRICES.forEach((g, gi) => {
-      const items = g.items.filter((it) => !q || (it.n + ' ' + g.cat + ' ' + (it.x || []).join(' ') + ' ' + (it.note || '')).toLowerCase().indexOf(q) > -1);
+      const items = g.items.filter((it) => (!q || (it.n + ' ' + g.cat + ' ' + (it.x || []).join(' ') + ' ' + (it.note || '')).toLowerCase().indexOf(q) > -1) && !hideNo(it));
       if (!items.length) return;
       box.append(h('div', { class: 'pcat', id: 'pc-' + gi }, g.cat));
       items.forEach((it) => box.append(priceCard(it, tier, availOf(it, vs, bs))));
@@ -2281,13 +2320,13 @@
   function bookFromTile(it, vs, bs, price) {
     openEdit(null);
     const d = state.edit.d, a = vs || d.start, e = (bs && bs >= a) ? bs : a;
-    d.start = a; d.ende = e; d.status = 'angefragt'; d.name = d.name || '(Name fehlt)'; d.positionen = [{ artikel: it.inv, anzahl: 1 }];
+    d.start = a; d.ende = e; if (vs) { d.abholzeit = state.pvt || '10:00'; d.rueckzeit = state.pbt || '21:00'; } d.status = 'angefragt'; d.name = d.name || '(Name fehlt)'; d.positionen = [{ artikel: it.inv, anzahl: 1 }];
     d.preis = price; d.kaution = it.k; d.kautionStatus = 'offen';
     render();
   }
   function quickDates() {
     const t0 = today0(), dow = (t0.getDay() + 6) % 7, fr = addDays(t0, (4 - dow + 7) % 7);
-    const set = (a, b) => { state.pvon = a; state.pbis = b; render(); };
+    const set = (a, b) => { state.pvon = a; state.pbis = b; state.pvt = '10:00'; state.pbt = '21:00'; render(); };
     const cur = (state.pvon || '') + '|' + (state.pbis || '');
     return h('div', { class: 'chips qd' }, [
       ['Heute', iso(t0), ''],
@@ -2305,15 +2344,19 @@
     priceEls = { pinfo: h('div', { id: 'pinfo' }), pres: h('div', { id: 'pres' }) };
     const qi = h('input', { class: 'inp', type: 'search', placeholder: 'Produkt suchen …', value: state.priceQ || '', autocomplete: 'off',
       oninput: (e) => { state.priceQ = e.target.value; paintPrices(); } });
-    const bis = h('input', { class: 'inp', type: 'date', value: state.pbis || '', onchange: (e) => { state.pbis = e.target.value; paintPrices(); } });
-    const von = h('input', { class: 'inp', type: 'date', value: state.pvon || '',
-      onchange: (e) => { state.pvon = e.target.value; if (state.pbis && state.pbis < state.pvon) { state.pbis = ''; bis.value = ''; } paintPrices(); } });
+    if (state.pfree == null) { try { state.pfree = localStorage.getItem('mxPfree') !== '0'; } catch (e) { state.pfree = true; } }
+    const mkSel = (opts, onch) => { const sl = document.createElement('select'); sl.className = 'inp wheel'; opts.forEach((o) => sl.append(o)); sl.addEventListener('change', () => onch(sl.value)); return sl; };
+    const bisD = mkSel(dayOptions(state.pbis), (v) => { state.pbis = v; if (v && state.pvon && v < state.pvon) { state.pvon = v; vonD.value = v; } paintPrices(); });
+    const vonD = mkSel(dayOptions(state.pvon), (v) => { state.pvon = v; if (!v) state.pbis = ''; else if (!state.pbis || state.pbis < v) { state.pbis = v; bisD.value = v; } paintPrices(); });
+    const vonT = mkSel(timeOptions(state.pvt || '10:00'), (v) => { state.pvt = v; paintPrices(); });
+    const bisT = mkSel(timeOptions(state.pbt || '21:00'), (v) => { state.pbt = v; paintPrices(); });
     main.append(
       h('div', { class: 'pfilter' }, qi,
-        h('div', { class: 'pdates3' },
-          h('label', {}, h('small', {}, 'Wunschtermin von'), von),
-          h('label', {}, h('small', {}, 'bis (optional)'), bis),
-          h('button', { class: 'btn sec', style: 'width:auto;padding:0 12px', onclick: () => { state.pvon = ''; state.pbis = ''; state.priceQ = ''; von.value = ''; bis.value = ''; qi.value = ''; paintPrices(); } }, 'Leeren'))),
+        h('div', { class: 'prow' }, h('b', {}, 'Abholung'), vonD, vonT),
+        h('div', { class: 'prow' }, h('b', {}, 'Rückgabe'), bisD, bisT),
+        h('div', { class: 'prow2' },
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.pfree ? '' : null, onchange: (e) => { state.pfree = e.target.checked; try { localStorage.setItem('mxPfree', e.target.checked ? '1' : '0'); } catch (x) {} paintPrices(); } }), h('span', {}, 'Nur freie Produkte')),
+          h('button', { class: 'btn sec', style: 'width:auto;padding:0 12px', onclick: () => { state.pvon = ''; state.pbis = ''; state.pvt = '10:00'; state.pbt = '21:00'; state.pdays = null; state.priceQ = ''; vonD.value = ''; bisD.value = ''; vonT.value = '10:00'; bisT.value = '21:00'; qi.value = ''; paintPrices(); } }, 'Leeren'))),
       quickDates(),
       h('div', { class: 'seg' }, [['kacheln', 'Kacheln'], ['karten', 'Karten']].map((m) => h('button', { class: (state.pmode !== 'karten' ? 'kacheln' : 'karten') === m[0] ? 'on' : '', onclick: () => { state.pmode = m[0]; try { localStorage.setItem('mxPmode', m[0]); } catch (e) {} render(); } }, m[1]))),
       h('div', { class: 'chips' }, PRICES.map((g, gi) => h('button', { onclick: () => { const e = document.getElementById('pc-' + gi); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, g.short))),
