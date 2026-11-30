@@ -781,15 +781,21 @@
     if (sel.length) sel.forEach((b) => {
       const runs = b.start !== state.sel && (b.ende || b.start) !== state.sel; // läuft nur durch, weder Abholung noch Rückgabe an diesem Tag
       const total = Math.round((parse(b.ende || b.start) - parse(b.start)) / 864e5) + 1, nth = Math.round((parse(state.sel) - parse(b.start)) / 864e5) + 1;
-      const toggle = () => { state.open['c' + b.id] = !state.open['c' + b.id]; render(); };
-      if (runs && !state.open['c' + b.id]) {
-        P.append(h('button', { class: 'runrow', style: '--pc:' + bookCatColor(b), onclick: toggle },
-          h('em', {}, 'LÄUFT'),
-          h('b', {}, abbrArt(b.artikel) || b.name),
-          h('span', {}, (b.name || '') + ' · Tag ' + nth + '/' + total + ' · bis ' + wd(b.ende || b.start) + ' ' + fmtD(b.ende || b.start)),
+      const toggle = () => { const o = !state.open['c' + b.id]; state.open['c' + b.id] = o; state.open['z' + b.id] = o; render(); };
+      if (!state.open['c' + b.id]) {
+        const E = b.ende || b.start, az = b.abholzeit || b.zeit || '', rz = b.rueckzeit || '';
+        const lab = b.status === 'angefragt' ? 'ANGEFRAGT' : b.status === 'zurueck' ? 'ZURÜCK' : runs ? 'LÄUFT' : (b.start === state.sel ? 'ABHOLUNG' : 'RÜCKGABE');
+        const info = runs ? 'Tag ' + nth + '/' + total + ' · bis ' + wd(E) + ' ' + fmtD(E) + (rz ? ' ' + rz : '')
+          : b.start === E ? 'Abholung ' + (az || '–') + ' · Rückgabe ' + (rz || '–')
+          : b.start === state.sel ? 'Abholung ' + (az || '–') + ' · Rückgabe ' + wd(E) + ' ' + fmtD(E) + (rz ? ' ' + rz : '')
+          : 'Rückgabe ' + (rz || '–') + ' · Abholung war ' + wd(b.start) + ' ' + fmtD(b.start) + (az ? ' ' + az : '');
+        P.append(h('button', { class: 'runrow rr-' + (runs ? 'run' : (b.start === state.sel ? 'ab' : 'rg')), style: '--pc:' + bookCatColor(b), onclick: toggle },
+          h('em', {}, lab),
+          h('b', {}, abbrArt(artLine(b)) || b.name),
+          h('span', {}, (b.name || '') + ' · ' + info),
           h('i', {}, '▾ aufklappen')));
       } else {
-        if (runs) P.append(h('button', { class: 'runclose', onclick: toggle }, '▴ Einklappen · ' + (abbrArt(b.artikel) || b.name) + ' läuft nur durch'));
+        P.append(h('button', { class: 'runclose', onclick: toggle }, '▴ Einklappen · ' + (abbrArt(b.artikel) || b.name)));
         P.append(card(b, state.sel));
       }
     });
@@ -1128,7 +1134,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 86')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 87')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
