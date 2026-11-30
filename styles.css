@@ -638,3 +638,4 @@ select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
 /* v88: Tagesansicht – Farbe nach Art: läuft grün, Rückgabe rot, Abholung bleibt blau */
 .runrow.rr-run{--pc:#16a34a !important}
 .runrow.rr-rg{--pc:#dc2626 !important}
+.runclose2{margin:6px 0 10px;text-align:center}

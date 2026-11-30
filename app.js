@@ -797,6 +797,7 @@
       } else {
         P.append(h('button', { class: 'runclose', onclick: toggle }, '▴ Einklappen · ' + (abbrArt(b.artikel) || b.name)));
         P.append(card(b, state.sel));
+        P.append(h('button', { class: 'runclose runclose2', onclick: toggle }, '▴ Einklappen'));
       }
     });
     else P.append(h('div', { class: 'empty' }, 'Keine Buchungen an diesem Tag.'));
@@ -1134,7 +1135,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 88')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 89')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
