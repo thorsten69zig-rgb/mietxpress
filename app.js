@@ -217,6 +217,17 @@
     render();
   }
 
+  // Gleicher Termin wie eine Buchung? (gleiche Tage, Kundenname im Titel) – verhindert doppelte Anzeige, auch ohne gcalEventId
+  function mxDup(ev) {
+    const t = String(ev.title || '').toLowerCase();
+    return state.bookings.some((b) => {
+      if (b.status === 'storniert' || b.start !== ev.start || (b.ende || b.start) !== (ev.ende || ev.start)) return false;
+      const nm = String(b.name || '').toLowerCase().trim();
+      if (!nm) return false;
+      const last = nm.split(/\s+/).pop();
+      return t.indexOf(nm) >= 0 || (last.length >= 3 && t.indexOf(last) >= 0);
+    });
+  }
   function evMap() {
     const m = {};
     const linked = new Set(state.bookings.filter((b) => b.gcalEventId).map((b) => b.gcalEventId));
@@ -229,6 +240,7 @@
       if (ev.cal !== 'nrw' && state.cal.sel.indexOf(ev.cal) < 0) return;
       if (/^kalenderwoche\s*\d+/i.test(ev.title)) return; // KW steht jetzt links im Monatsraster
       if (linked.has(ev.id.slice(ev.cal.length + 1))) return; // gehört zu einer Buchung, die schon als Buchung zu sehen ist
+      if (ev.cal !== 'nrw' && evKind(ev) === 'mx' && mxDup(ev)) return; // Kalendertermin ohne feste Verknüpfung, gleiche Daten + Kundenname wie eine Buchung
       let d = parse(ev.start);
       const end = parse(ev.ende);
       for (let n = 0; d <= end && n < 62; n++) {
@@ -560,7 +572,17 @@
       run ? h('small', {}, 'bis ' + wd(b.ende || b.start) + ' ' + fmtD(b.ende || b.start)) : (warn ? h('small', { class: 'wn' }, '⚠ offen') : null),
       h('i', {}, '▾'));
   }
-  function card(b) {
+  // Kopfzeile der Karte in der Tagesansicht: bezogen auf den gewählten Tag, nicht auf heute
+  function dueSel(b, ds) {
+    if (b.status === 'storniert') return { t: 'storniert', c: '' };
+    const e = b.ende || b.start;
+    if (b.start === e && ds === b.start) return { t: 'Abholung & Rückgabe', c: 'due' };
+    if (ds === e) return { t: 'Rückgabetag', c: 'due' };
+    if (ds === b.start) return { t: 'Abholtag', c: 'due' };
+    const tot = Math.round((parse(e) - parse(b.start)) / 864e5) + 1, nth = Math.round((parse(ds) - parse(b.start)) / 864e5) + 1;
+    return { t: 'Tag ' + nth + '/' + tot, c: 'due' };
+  }
+  function card(b, selDay) {
     const fm = foldMode(b);
     if (fm && !state.open['z' + b.id]) return doneRow(b, fm);
     const ref = refDay(), endD = b.ende || b.start;
@@ -570,7 +592,7 @@
     const rest = Math.max(0, b.preis - b.anzahlung);
     const kautOpen = b.kaution > 0 && b.kautionStatus !== 'erhalten' && b.kautionStatus !== 'zurueck' ? b.kaution : 0;
     const total = rest + kautOpen;
-    const due = dueLabel(b);
+    const due = selDay ? dueSel(b, selDay) : dueLabel(b);
     const sp = sperrMatch(b);
     const days = Math.round((parse(b.ende || b.start) - parse(b.start)) / 864e5) + 1;
     const kLabel = b.kaution > 0 ? 'Kaution · ' + (b.kautionStatus === 'keine' ? 'Offen' : (KAUT[b.kautionStatus] || b.kautionStatus)) : 'Kaution';
@@ -768,7 +790,7 @@
           h('i', {}, '▾ aufklappen')));
       } else {
         if (runs) P.append(h('button', { class: 'runclose', onclick: toggle }, '▴ Einklappen · ' + (abbrArt(b.artikel) || b.name) + ' läuft nur durch'));
-        P.append(card(b));
+        P.append(card(b, state.sel));
       }
     });
     else P.append(h('div', { class: 'empty' }, 'Keine Buchungen an diesem Tag.'));
@@ -1106,7 +1128,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 85')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 86')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
