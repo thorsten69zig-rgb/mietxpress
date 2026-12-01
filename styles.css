@@ -519,7 +519,7 @@ input[type=date],select.inp{min-width:0;max-width:100%;width:100%}
 .autohint .btn.sm{min-height:34px;padding:4px 12px;font-size:12.5px}
 
 /* v50 Heute-Übersicht + Preisabweichung */
-.today{display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 10px}
+.today:not(.day){display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 10px}
 .tcol{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px}
 .tcap{font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between;align-items:center}
 .tcap i{font-style:normal;background:var(--navy);color:#fff;border-radius:999px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;padding:0 6px}
@@ -528,7 +528,7 @@ input[type=date],select.inp{min-width:0;max-width:100%;width:100%}
 .trow em{grid-column:1/-1;font-style:normal;font-size:12.5px;color:var(--muted)}
 .trow.late{border-left-color:#d64545}.trow.late em{color:#d64545;font-weight:700}
 .tnone{font-size:13px;color:var(--muted);padding:2px 0 4px}
-@media (min-width:700px){.today{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:700px){.today:not(.day){grid-template-columns:repeat(3,1fr)}}
 .devi{font-size:12.5px;color:#b26a00;background:rgba(255,184,0,.15);border-radius:8px;padding:5px 9px;margin:6px 0}
 
 /* v51 Suche */
