@@ -798,8 +798,9 @@
           : b.start === E ? 'Abholung ' + (az || '–') + ' · Rückgabe ' + (rz || '–')
           : b.start === state.sel ? 'Abholung ' + (az || '–') + ' · Rückgabe ' + wd(E) + ' ' + fmtD(E) + (rz ? ' ' + rz : '')
           : 'Rückgabe ' + (rz || '–') + ' · Abholung war ' + wd(b.start) + ' ' + fmtD(b.start) + (az ? ' ' + az : '');
-        P.append(h('button', { class: 'runrow rr-' + (runs ? 'run' : (b.start === state.sel ? 'ab' : 'rg')), style: '--pc:' + bookCatColor(b), onclick: toggle },
-          h('em', {}, lab),
+        const abDone = !runs && b.start === state.sel && (b.status === 'abgeholt' || b.status === 'zurueck'); // Abholung erledigt: halb blau, halb orange
+        P.append(h('button', { class: 'runrow rr-' + (runs ? 'run' : (b.start === state.sel ? 'ab' : 'rg')) + (abDone ? ' rr-done' : ''), style: '--pc:' + bookCatColor(b), onclick: toggle },
+          h('em', {}, abDone ? lab + ' ✓' : lab),
           h('b', {}, abbrArt(artLine(b)) || b.name),
           h('span', {}, (b.name || '') + ' · ' + info),
           h('i', {}, '▾ aufklappen')));
@@ -1144,7 +1145,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 90')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 91')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
