@@ -1145,7 +1145,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 91')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 92')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -1622,6 +1622,7 @@
       if (pos.artikel === 'Stehtisch') T(p1, 343, 611.2, n, 9);
       if (pos.artikel === 'Speisewärmer Eat') T(p1, 343, 548.2, n, 9);
       if (pos.artikel === 'Bierzeltgarnitur') { T(p1, 369, 642.6, n, 9); T(p1, 442, 642.6, n * 2, 9); }
+      else if (n > 1 && pos.artikel !== 'Stehtisch' && pos.artikel !== 'Speisewärmer Eat') T(p1, m[0] === 'L' ? 215 : 470, BOXROWS[m[1]] + 23.6, 'Anzahl: ' + n, 8);
     });
     // Zusätzliche Leistungen / Pakete (Tabelle Seite 2, Zeilen ab 160 pt, Höhe 23,6 pt)
     const exRe = /\+\s*([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß ]*?Paket(?:\s*\d+)?|Extra:\s*[^()€+\n]*?)\s*(?:\(([^)]*)\))?\s*(\d+(?:[.,]\d+)?)\s*€/g;

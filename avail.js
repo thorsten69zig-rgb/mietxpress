@@ -13,9 +13,25 @@ const Avail = (function () {
     return null;
   }
 
+  // Artikelname auf den Namen im Bestand abbilden (Preislisten-Namen wie "Schneemaschine Snow" -> "Schneemaschine/Schaumkanone Snow")
+  const toks = (n) => String(n || '').toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean);
+  function canon(name, arts) {
+    if (!name || !arts || !arts.length) return name;
+    if (artByName(arts, name)) return name;
+    const nt = toks(name); if (!nt.length) return name;
+    const key = nt.join(' ');
+    let best = null, bestExtra = 1e9;
+    arts.forEach((a) => {
+      const at = toks(a.name);
+      if (at.join(' ') === key) { best = a; bestExtra = -1; return; }
+      if (bestExtra < 0) return;
+      if (nt.every((t) => at.indexOf(t) > -1) && at.length - nt.length < bestExtra) { best = a; bestExtra = at.length - nt.length; }
+    });
+    return best ? best.name : name;
+  }
   function positionsOf(b, arts) {
     if (b.positionen && b.positionen.length) {
-      return b.positionen.map((p) => ({ artikel: p.artikel, anzahl: Number(p.anzahl) || 1 }));
+      return b.positionen.map((p) => ({ artikel: canon(p.artikel, arts), anzahl: Number(p.anzahl) || 1 }));
     }
     const txt = (b.artikel || '').toLowerCase();
     const out = [];
