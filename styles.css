@@ -649,3 +649,9 @@ select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
 .kwgrund{margin:4px 0 0;padding:6px 9px;border-radius:8px;background:rgba(245,197,24,.18);font-size:13.5px;white-space:pre-wrap;text-align:left}
 .kwedit{display:block}
 textarea.inp{resize:vertical;font-family:inherit}
+/* v95: Aufschlüsselung in der Kassierbox */
+.pay.payx{flex-wrap:wrap}
+.paybd{flex:1 0 100%;margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.18)}
+.paybd .pzl{color:#e6ecff;font-size:13.5px;line-height:1.45;opacity:.92}
+.paybd .pzl.mute{opacity:.65}
+.paybd .pzl.sum{font-weight:800;margin-top:4px;padding-top:4px;border-top:1px dashed rgba(255,255,255,.25);opacity:1}

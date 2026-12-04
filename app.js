@@ -550,21 +550,55 @@
     });
     return { lines, sum, priced, n };
   }
+  // Fallback für Buchungen ohne strukturierte Zusatzposten: Pakete aus der Notiz lesen ("4 × Schnee Paket 1 à 22 € = 88 €")
+  function noteExtras(b) {
+    const re = /(\d+)\s*[×x]\s*([A-Za-zÄÖÜäöüß][^,;.\n()€=]*?)\s*à\s*(\d+(?:[.,]\d+)?)\s*€/g, t = String(b.notiz || ''), out = []; let m;
+    while ((m = re.exec(t))) out.push({ name: m[2].trim(), q: Number(m[1]) || 1, pr: toNum(m[3]) });
+    return out;
+  }
+  function priceDisplay(b) {
+    const P = priceParts(b); if (P.priced) return P;
+    const ex = noteExtras(b), pr = toNum(b.preis), exSum = ex.reduce((a, x) => a + x.q * x.pr, 0), miete = pr - exSum;
+    if (!ex.length || pr <= 0 || miete < 0) return P;
+    const pos = (Array.isArray(b.positionen) ? b.positionen : []).filter((p) => p && p.artikel), n = P.n, lines = [];
+    if (pos.length === 1) {
+      const q = Math.max(1, Number(pos[0].anzahl) || 1);
+      lines.push({ t: q + '× ' + pos[0].artikel + (n > 1 ? ' (' + n + ' Tage)' : '') + (q > 1 && Math.abs(miete / q * 100 - Math.round(miete / q * 100)) < 1e-6 ? ' · ' + q + '× ' + mfmt(miete / q) + ' = ' + mfmt(miete) : ' · ' + mfmt(miete)) });
+    } else lines.push({ t: 'Miete' + (n > 1 ? ' (' + n + ' Tage)' : '') + (pos.length ? ': ' + pos.map((p) => (Number(p.anzahl) || 1) + '× ' + p.artikel).join(', ') : '') + ' · ' + mfmt(miete) });
+    ex.forEach((x) => lines.push({ t: x.q + '× ' + x.name + (x.q > 1 ? ' · ' + x.q + '× ' + mfmt(x.pr) + ' = ' + mfmt(x.q * x.pr) : ' · ' + mfmt(x.pr)) }));
+    return { lines, sum: pr, priced: true, n, fromNote: true };
+  }
   function packText(b) {
-    const ex = exTrim(b).filter((x) => x.pr > 0 && !PACK_SKIP.test(x.name));
+    let ex = exTrim(b).filter((x) => x.pr > 0 && !PACK_SKIP.test(x.name));
+    if (!ex.length) ex = noteExtras(b).filter((x) => x.pr > 0 && !PACK_SKIP.test(x.name));
     if (!ex.length) return '';
     const pos = (Array.isArray(b.positionen) ? b.positionen : []).filter((p) => p && p.artikel).map((p) => (Number(p.anzahl) || 1) + '× ' + abbrArt(p.artikel));
     return pos.concat(ex.map((x) => x.q + '× ' + x.name)).join(', ');
   }
   const packLine = (b) => { const t = packText(b); return t ? h('div', { class: 'packl' }, 'Mitnehmen: ' + t) : null; };
   function pzBox(b) {
-    const P = priceParts(b); if (!P.priced) return null;
+    const P = priceDisplay(b); if (!P.priced) return null;
     const key = 'pzc' + b.id, closed = !!state.open[key];
     const diff = toNum(b.preis) > 0 && Math.abs(P.sum - toNum(b.preis)) > 0.005;
     return h('div', { class: 'pz' },
       h('button', { class: 'pzh', onclick: (ev) => { ev.stopPropagation(); state.open[key] = !closed; render(); } }, h('span', {}, 'Preis-Zusammensetzung'), h('i', {}, closed ? '▾' : '▴')),
       closed ? null : h('div', { class: 'pzb' }, P.lines.map((l) => h('div', { class: 'pzl' + (l.mute ? ' mute' : '') + (l.neg ? ' neg' : '') }, l.t)),
         h('div', { class: 'pzl sum' }, 'Summe ' + mfmt(P.sum) + (diff ? ' · Gesamtpreis abweichend: ' + mfmt(toNum(b.preis)) : ''))));
+  }
+  // Aufschlüsselung direkt in der Kassierbox: Miete, Pakete, Gesamt, Anzahlung, Rest, Kaution
+  function payBreak(b, offen, kOff) {
+    const P = priceDisplay(b), rows = [];
+    if (P.priced) P.lines.forEach((l) => rows.push({ t: l.t, c: l.mute ? 'mute' : (l.neg ? 'neg' : '') }));
+    if (toNum(b.preis) > 0) rows.push({ t: 'Gesamtpreis ' + mfmt(toNum(b.preis)), c: 'sum' });
+    if (toNum(b.anzahlung) > 0) rows.push({ t: '− Anzahlung ' + mfmt(toNum(b.anzahlung)) });
+    if (offen > 0) rows.push({ t: 'Rest ' + mfmt(offen), c: 'sum' });
+    if (kOff > 0) rows.push({ t: '+ Kaution ' + mfmt(kOff) });
+    return h('div', { class: 'paybd' }, rows.map((r) => h('div', { class: 'pzl ' + (r.c || '') }, r.t)));
+  }
+  function dueBox(b, offen, kOff, total) {
+    return total > 0
+      ? h('div', { class: 'pay payx' }, h('span', {}, h('small', {}, 'Jetzt kassieren (bar)'), h('br'), h('small', {}, [offen > 0 ? 'Rest ' + eur(offen) : null, kOff > 0 ? 'Kaution ' + eur(kOff) : null].filter(Boolean).join(' + '))), h('b', {}, eur(total)), payBreak(b, offen, kOff))
+      : h('div', { class: 'pay ok' }, h('span', {}, 'Alles bezahlt ✓'));
   }
   function listUnit(artikel, n) {
     if (n > 3) return null; let r = null;
@@ -1181,7 +1215,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 94')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 95')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -1565,9 +1599,7 @@
       row('Kaution', b.kaution > 0 ? eur(b.kaution) + (b.kautionStatus === 'erhalten' ? ' ✓ erhalten' : (b.kautionStatus === 'zurueck' ? ' (zurück)' : '')) : 'keine'),
       row('Schon bezahlt', eur(b.anzahlung)),
       row('Noch zu zahlen', offen > 0 ? eur(offen) : '0 € ✓', 'big'));
-    const due = total > 0
-      ? h('div', { class: 'pay' }, h('span', {}, h('small', {}, 'Jetzt kassieren (bar)'), h('br'), h('small', {}, [offen > 0 ? 'Rest ' + eur(offen) : null, kOff > 0 ? 'Kaution ' + eur(kOff) : null].filter(Boolean).join(' + '))), h('b', {}, eur(total)))
-      : h('div', { class: 'pay ok' }, h('span', {}, 'Alles bezahlt ✓'));
+    const due = dueBox(b, offen, kOff, total);
     const info = h('div', { class: 'slip' },
       row('Rückgabe', fmtShort(b.ende) + ' · ' + (b.rueckzeit ? b.rueckzeit + ' Uhr' : 'Zeit offen') + ' (' + n + (n === 1 ? ' Tag' : ' Tage') + ')'),
       b.telefon ? row('Telefon', b.telefon) : null,
@@ -1593,7 +1625,7 @@
       h('div', { class: 'ovtop' }, h('h2', {}, 'Abholung'), h('button', { class: 'btn sec', onclick: closePickup }, 'Schließen')),
       sm ? h('div', { class: 'warnbox err2' }, '🚫 Gesperrter Kunde' + (sm.grund ? ' – ' + sm.grund : '')) : null,
       kwBox(b),
-      slip, pzBox(b), due, acts, h('div', { style: 'height:10px' }), info));
+      slip, due, total > 0 ? null : pzBox(b), acts, h('div', { style: 'height:10px' }), info));
   }
 
   // --- Mietvertrag (PDF-Vorlage im Browser ausfüllen, funktioniert offline) ---
@@ -1670,7 +1702,9 @@
     let xm; const ntxt = String(b.notiz || ''); const exRows = [];
     exTrim(b).forEach((x) => exRows.push({ name: x.name, q: x.q, tot: x.q * x.pr }));
     const hasStruct = exRows.length > 0; // strukturierte Zusatzposten haben Vorrang vor Zeilen aus der Notiz
-    while (!hasStruct && (xm = exRe.exec(ntxt))) exRows.push({ name: xm[1].replace(/^Extra:\s*/, '').trim() + (xm[2] ? ' (' + xm[2].trim() + ')' : ''), q: 1, tot: Number(xm[3].replace(',', '.')) });
+    if (!hasStruct) noteExtras(b).forEach((x) => exRows.push({ name: x.name, q: x.q, tot: x.q * x.pr })); // "4 × Paket à 22 €" in der Notiz
+    const hasNote = !hasStruct && exRows.length > 0;
+    while (!hasStruct && !hasNote && (xm = exRe.exec(ntxt))) exRows.push({ name: xm[1].replace(/^Extra:\s*/, '').trim() + (xm[2] ? ' (' + xm[2].trim() + ')' : ''), q: 1, tot: Number(xm[3].replace(',', '.')) });
     const exSum = exRows.reduce((a0, r) => a0 + r.tot, 0);
     const shown = exRows.length > 3 ? exRows.slice(0, 2).concat([{ name: 'Weitere Zusatzposten (' + (exRows.length - 2) + ')', q: 1, tot: exRows.slice(2).reduce((a0, r) => a0 + r.tot, 0) }]) : exRows;
     shown.forEach((r, xi) => {
@@ -1871,9 +1905,7 @@
           row('Schon bezahlt', eur(bk.anzahlung)),
           row('Noch zu zahlen', offen > 0 ? eur(offen) : '0 € ✓'),
           row('Kaution', bk.kaution > 0 ? eur(bk.kaution) + (bk.kautionStatus === 'erhalten' ? ' ✓ erhalten' : '') : 'keine')),
-        total > 0
-          ? h('div', { class: 'pay' }, h('span', {}, h('small', {}, 'Jetzt kassieren (bar)'), h('br'), h('small', {}, [offen > 0 ? 'Rest ' + eur(offen) : null, kOff > 0 ? 'Kaution ' + eur(kOff) : null].filter(Boolean).join(' + '))), h('b', {}, eur(total)))
-          : h('div', { class: 'pay ok' }, h('span', {}, 'Alles bezahlt ✓')));
+        dueBox(bk, offen, kOff, total));
     };
     const payBox = h('div', {}, payView(b));
     const exName = h('input', { type: 'text', placeholder: 'Was? z. B. Nebelflüssigkeit', maxlength: '40' });
