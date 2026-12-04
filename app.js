@@ -554,6 +554,13 @@
   function noteExtras(b) {
     const re = /(\d+)\s*[×x]\s*([A-Za-zÄÖÜäöüß][^,;.\n()€=]*?)\s*à\s*(\d+(?:[.,]\d+)?)\s*€/g, t = String(b.notiz || ''), out = []; let m;
     while ((m = re.exec(t))) out.push({ name: m[2].trim(), q: Number(m[1]) || 1, pr: toNum(m[3]) });
+    if (out.length) return out;
+    // Schreibweise "+ Schnee Paket 1 · 22 € (4× Fluid)" bzw. "+ Mikrofon Paket · 10 € (Mikro dazu)"
+    const re2 = /\+\s*([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß ]*?Paket(?:\s*\d+)?)\s*[·:]\s*(\d+(?:[.,]\d+)?)\s*€\s*(?:\((\d+)\s*[×x][^)]*\))?/g;
+    while ((m = re2.exec(t))) {
+      const x = { name: m[1].trim(), q: Number(m[3]) || 1, pr: toNum(m[2]) }, d = out.find((o) => o.name.toLowerCase() === x.name.toLowerCase());
+      if (d) d.q = Math.max(d.q, x.q); else out.push(x); // dieselbe Zeile steht in der Notiz oft zweimal
+    }
     return out;
   }
   function priceDisplay(b) {
@@ -1215,7 +1222,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 95')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 96')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
