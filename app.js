@@ -10,14 +10,14 @@
   const DOW = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
   const state = {
-    bookings: [], arts: [], sperre: [],
+    bookings: [], arts: [], sperre: [], warn: [],
     view: 'monat', filter: 'anstehend', q: '',
     cursor: null, sel: null, open: {},
     von: '', bis: '',
     menu: false, online: navigator.onLine, importAt: null, ready: false,
     cal: { cals: [], sel: [], events: [], at: null, connected: false, busy: false, err: null },
     drive: { id: null, at: null, busy: false, err: null, msg: null },
-    dirty: 0, tomb: {}, artikelAt: null, sperrAt: null, edit: null, paste: null, priceQ: '', pvon: '', pbis: '', pickup: null, info: null, chk: {}, revealUntil: 0, sperrOpen: false, sperrPre: null, sperrDelArm: null, bestandOpen: false, logo: null, delArm: null,
+    dirty: 0, tomb: {}, artikelAt: null, sperrAt: null, warnAt: null, warnOpen: false, warnPre: null, warnDelArm: null, warnEdit: null, edit: null, paste: null, priceQ: '', pvon: '', pbis: '', pickup: null, info: null, chk: {}, revealUntil: 0, sperrOpen: false, sperrPre: null, sperrDelArm: null, bestandOpen: false, logo: null, delArm: null,
     calWrite: false, calDel: [], synced: false, autoAt: 0,
     weekStart: null, selA: null, selB: null, gev: null
   };
@@ -126,6 +126,31 @@
     return null;
   }
 
+  // ===== Kundenwarnung (mild: Kunde darf weiter buchen, wird aber vorher gemeldet) =====
+  // Abgleich über Name, Telefon oder E-Mail, auch über Teile davon. Mehrere Namen/Nummern/Adressen pro Eintrag sind möglich (Komma, Semikolon, Zeilenumbruch).
+  const kwParts = (s) => String(s || '').split(/[,;\/\n]+/).map(normName).filter((x) => x.length >= 3);
+  function kwMatches(b) {
+    if (!state.warn.length || !b) return [];
+    const bn = normName(b.name), bt = bn.split(' ').filter((x) => x.length >= 3), bp = normPhone(b.telefon), be = String(b.email || '').toLowerCase().trim();
+    return state.warn.filter((e) => {
+      if (bn && kwParts(e.name).some((p) => {
+        if (bn.indexOf(p) > -1) return true;
+        if (bn.length >= 5 && p.indexOf(bn) > -1) return true;
+        const pt = p.split(' ').filter((x) => x.length >= 3);
+        return pt.length >= 2 && pt.every((x) => bt.indexOf(x) > -1);
+      })) return true;
+      if (bp.length >= 6 && String(e.telefon || '').split(/[,;\n]+/).map(normPhone).some((ep) => ep.length >= 6 && (bp.indexOf(ep) > -1 || ep.indexOf(bp) > -1))) return true;
+      if (be.length >= 5 && String(e.email || '').toLowerCase().split(/[,;\s]+/).some((ee) => ee.length >= 5 && (be.indexOf(ee) > -1 || ee.indexOf(be) > -1))) return true;
+      return false;
+    });
+  }
+  const kwNorm = (e, i) => ({ id: String((e && e.id) || 'w' + i), name: (e && e.name) || '', telefon: (e && e.telefon) || '', email: (e && e.email) || '', grund: (e && e.grund) || '', erstellt: (e && e.erstellt) || '' });
+  const kwText = (b) => kwMatches(b).map((e) => '⚠️ Kundenwarnung' + (e.grund ? ': ' + e.grund : '')).join('\n');
+  function kwBox(b) {
+    const m = kwMatches(b);
+    return m.length ? h('div', { class: 'kwbox' }, m.map((e) => h('div', {}, '⚠️ Kundenwarnung' + (e.grund ? ': ' + e.grund : '')))) : null;
+  }
+
   // ===== Laden / Speichern =====
   async function load() {
     const [b, a, s, imp] = await Promise.all([
@@ -146,11 +171,13 @@
     const [did, dat] = await Promise.all([DB.getMeta('driveFileId'), DB.getMeta('driveAt')]);
     state.drive.id = did || null;
     state.drive.at = dat || null;
-    const [dirty, tomb, aAt, sAt] = await Promise.all([DB.getMeta('dirty'), DB.getMeta('tomb'), DB.getMeta('artikelAt'), DB.getMeta('sperrAt')]);
+    const [dirty, tomb, aAt, sAt, wl, wAt] = await Promise.all([DB.getMeta('dirty'), DB.getMeta('tomb'), DB.getMeta('artikelAt'), DB.getMeta('sperrAt'), DB.getMeta('warnliste'), DB.getMeta('warnAt')]);
     state.dirty = Number(dirty) || 0;
     state.tomb = tomb || {};
     state.artikelAt = aAt || null;
     state.sperrAt = sAt || null;
+    state.warn = Array.isArray(wl) ? wl : [];
+    state.warnAt = wAt || null;
     const [cw, cd] = await Promise.all([DB.getMeta('calWrite'), DB.getMeta('calDel')]);
     state.logo = (await DB.getMeta('logo')) || null;
     state.calWrite = !!cw;
@@ -261,7 +288,7 @@
     return {
       version: 2, gespeichert: new Date().toISOString(),
       buchungen: state.bookings.filter((b) => !isDemoId(b.id)), artikel: state.arts, sperrliste: state.sperre,
-      geloescht: state.tomb, artikelAt: state.artikelAt, sperrAt: state.sperrAt
+      geloescht: state.tomb, artikelAt: state.artikelAt, sperrAt: state.sperrAt, warnliste: state.warn, warnAt: state.warnAt
     };
   }
   async function setDrive(id, at) {
@@ -276,6 +303,8 @@
     await DB.setMeta('tomb', m.geloescht);
     await DB.setMeta('artikelAt', m.artikelAt);
     await DB.setMeta('sperrAt', m.sperrAt);
+    await DB.setMeta('warnliste', m.warnliste || []);
+    await DB.setMeta('warnAt', m.warnAt || null);
     await load();
   }
   // ===== Buchungen in den Google-Kalender eintragen =====
@@ -314,7 +343,7 @@
       try {
         const ib = await processInbox();
         if (!ib.dateien) inboxMsg = ' Eingang: ' + ib.gesehen + ' Dateien in Drive, alle schon übernommen (neueste ' + ib.neuste + ').';
-        else inboxMsg = ' Eingang (' + ib.dateien + ' von ' + ib.gesehen + ' Dateien neu): ' + ib.neu + ' neu, ' + ib.geaendert + ' geändert' + (ib.weg ? ', ' + ib.weg + ' gelöscht' : '') + (ib.bestand ? ', Bestand ' + ib.bestand + ' geändert' : '') + '.' + (ib.warn.length ? ' Hinweise: ' + ib.warn.join('; ') : '');
+        else inboxMsg = ' Eingang (' + ib.dateien + ' von ' + ib.gesehen + ' Dateien neu): ' + ib.neu + ' neu, ' + ib.geaendert + ' geändert' + (ib.weg ? ', ' + ib.weg + ' gelöscht' : '') + (ib.bestand ? ', Bestand ' + ib.bestand + ' geändert' : '') + (ib.kw ? ', Kundenwarnung ' + ib.kw + ' übernommen' : '') + '.' + (ib.warn.length ? ' Hinweise: ' + ib.warn.join('; ') : '');
       } catch (e) { inboxMsg = ' Eingang nicht gelesen (' + (e.message || 'Fehler') + ').'; }
       const remote = await GDRIVE.find();
       let rdata = null;
@@ -324,7 +353,7 @@
       }
       const m = GDRIVE.merge({
         buchungen: state.bookings, artikel: state.arts, sperrliste: state.sperre,
-        geloescht: state.tomb, artikelAt: state.artikelAt, sperrAt: state.sperrAt
+        geloescht: state.tomb, artikelAt: state.artikelAt, sperrAt: state.sperrAt, warnliste: state.warn, warnAt: state.warnAt
       }, rdata);
       // Buchungen, die durch den Abgleich verschwinden (auf anderem Gerät gelöscht), nehmen ihren Kalender-Termin mit
       const gone = state.bookings.filter((b) => b.gcalEventId && !m.buchungen.some((x) => String(x.id) === b.id)).map((b) => b.gcalEventId);
@@ -394,7 +423,9 @@
     await DB.replaceAll('buchungen', bookings);
     await DB.replaceAll('artikel', arts);
     await DB.replaceAll('sperrliste', sperre);
+    if (Array.isArray(data.warnliste)) await DB.setMeta('warnliste', data.warnliste.map(kwNorm)); // fehlt das Feld (altes Backup), bleiben die Warnungen erhalten
     if (opts.stamp) {
+      if (Array.isArray(data.warnliste)) await DB.setMeta('warnAt', now);
       // Datei-Import = bewusster Neustart: bisherige, nicht mehr enthaltene Buchungen bleiben gelöscht
       const keep = new Set(bookings.map((b) => b.id));
       const tomb = Object.assign({}, state.tomb);
@@ -408,6 +439,7 @@
       await DB.setMeta('tomb', data.geloescht || {});
       await DB.setMeta('artikelAt', data.artikelAt || null);
       await DB.setMeta('sperrAt', data.sperrAt || null);
+      if (Array.isArray(data.warnliste)) await DB.setMeta('warnAt', data.warnAt || null);
       await DB.setMeta('dirty', 0);
     }
     await DB.setMeta('importAt', now);
@@ -607,6 +639,7 @@
         h('div', { class: 'name' }, artLine(b) || '(ohne Artikel)'),
         packLine(b),
         h('div', { class: 'art' }, (b.name || '(ohne Name)') + (sp ? ' 🚫' : '')),
+        kwBox(b),
         pkgInfo(b).length ? h('div', { class: 'pkgrow' }, pkgInfo(b).map((p) => h('span', { class: 'pkg ' + p.k, title: p.d }, (p.k === 'wk' ? '📦 ' : '') + p.t + (p.d ? ' (' + p.d + ')' : '')))) : null,
         h('div', { class: 'tl' }, h('b', {}, 'Abholung'), ' ' + wd(b.start) + ' ' + fmtD(b.start) + ' · ' + hhmm(b.abholzeit || b.zeit)),
         h('div', { class: 'tl' }, h('b', {}, 'Rückgabe'), ' ' + wd(b.ende || b.start) + ' ' + fmtD(b.ende || b.start) + ' · ' + hhmm(b.rueckzeit), h('span', { class: 'dayc' }, days + (days === 1 ? ' Tag' : ' Tage'))),
@@ -636,6 +669,7 @@
           b.email ? h('div', {}, h('span', {}, 'E-Mail: '), h('a', { href: 'mailto:' + b.email }, b.email)) : null,
           b.notiz ? h('div', { class: 'note' }, b.notiz) : null,
           h('button', { class: 'cb msg', style: 'margin:8px 0', onclick: () => openMsgs(b) }, '💬 Nachricht an Kunden'),
+          h('button', { class: 'cb kwb', style: 'margin:0 0 8px', onclick: () => openWarn({ name: b.name || '', telefon: b.telefon || '', email: b.email || '' }) }, '⚠️ Kundenwarnung'),
           actions(b)) : null,
         fm ? h('button', { class: 'runclose', style: 'margin-top:8px', onclick: () => { state.open['z' + b.id] = false; render(); } }, '▴ Einklappen') : null));
   }
@@ -802,7 +836,7 @@
         P.append(h('button', { class: 'runrow rr-' + (runs ? 'run' : (b.start === state.sel ? 'ab' : 'rg')) + (abDone ? ' rr-done' : ''), style: '--pc:' + bookCatColor(b), onclick: toggle },
           h('em', {}, abDone ? lab + ' ✓' : lab),
           h('b', {}, abbrArt(artLine(b)) || b.name),
-          h('span', {}, (b.name || '') + ' · ' + info),
+          h('span', {}, (kwMatches(b).length ? '⚠️ ' : '') + (b.name || '') + ' · ' + info),
           h('i', {}, '▾ aufklappen')));
       } else {
         P.append(h('button', { class: 'runclose', onclick: toggle }, '▴ Einklappen · ' + (abbrArt(b.artikel) || b.name)));
@@ -1112,12 +1146,14 @@
         h('div', { class: 'row' }, h('span', {}, 'Buchungen'), h('b', {}, state.bookings.length)),
         h('div', { class: 'row' }, h('span', {}, 'Artikel'), h('b', {}, state.arts.length)),
         h('div', { class: 'row' }, h('span', {}, 'Sperrliste'), h('b', {}, state.sperre.length)),
+        h('div', { class: 'row' }, h('span', {}, 'Kundenwarnungen'), h('b', {}, state.warn.length)),
         h('div', { class: 'row' }, h('span', {}, 'Letzter Import'), h('b', {}, imp))),
       googleBox(),
       driveBox(),
       h('div', { class: 'stack' },
         h('button', { class: 'btn', onclick: openPaste }, 'Buchungen einfügen (von Claude)'),
         h('button', { class: 'btn sec', onclick: () => openSperr() }, 'Sperrliste (' + state.sperre.length + ') bearbeiten'),
+        h('button', { class: 'btn sec', onclick: () => openWarn() }, '⚠️ Kundenwarnungen (' + state.warn.length + ') bearbeiten'),
         fotoPending() ? h('div', { class: 'warnbox' }, '⏳ ' + fotoPending() + ' Zustandsfotos noch nicht in Drive (werden beim Abgleichen hochgeladen).') : null,
         h('button', { class: 'btn sec', onclick: async () => { const n = await cleanFotos(); toast(n ? n + ' Fotos vom Gerät entfernt (liegen in Drive, Vorschau bleibt)' : 'Nichts aufzuräumen'); } }, 'Fotos vom Gerät aufräumen (nur schon hochgeladene)'),
         h('button', { class: 'btn sec', onclick: async () => {
@@ -1135,7 +1171,7 @@
         state.logo ? h('button', { class: 'btn sec', onclick: resetLogo }, 'Logo zurücksetzen') : null,
         h('button', { class: 'btn sec', onclick: () => file.click() }, 'Alle Daten aus Datei laden (ersetzt alles)'),
         h('button', { class: 'btn sec', onclick: () => download('mietxpress-daten-' + iso(new Date()) + '.json',
-          JSON.stringify({ version: 2, exportiert: new Date().toISOString(), buchungen: state.bookings, artikel: state.arts, sperrliste: state.sperre, geloescht: state.tomb }, null, 1)) }, 'Backup speichern'),
+          JSON.stringify({ version: 2, exportiert: new Date().toISOString(), buchungen: state.bookings, artikel: state.arts, sperrliste: state.sperre, warnliste: state.warn, warnAt: state.warnAt, geloescht: state.tomb }, null, 1)) }, 'Backup speichern'),
         h('button', { class: 'btn sec', onclick: async () => {
           if (state.bookings.length && !confirm('Lokale Daten durch Beispieldaten ersetzen?')) return;
           await replaceData(demoData()); state.menu = false; render();
@@ -1145,7 +1181,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 93')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 94')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -1323,6 +1359,7 @@
     const w = editWarnings(e.d);
     e.warnEl.replaceChildren(...w.map((t) => h('div', {}, '⚠ ' + t)));
     e.warnEl.style.display = w.length ? '' : 'none';
+    if (e.kwEl) { const k = kwMatches(e.d); e.kwEl.replaceChildren(...k.map((x) => h('div', {}, '⚠️ Kundenwarnung' + (x.grund ? ': ' + x.grund : '')))); e.kwEl.style.display = k.length ? '' : 'none'; }
   }
   function paintEdit() {
     const old = document.getElementById('editov');
@@ -1403,7 +1440,7 @@
     const fld = (label, el, cls) => h('label', { class: 'fld' + (cls ? ' ' + cls : '') }, h('small', {}, label), el);
     const txt = (key, extra) => h('input', Object.assign({
       class: 'inp', type: 'text', value: d[key] == null ? '' : String(d[key]),
-      oninput: (ev) => { d[key] = ev.target.value; if (key === 'name' || key === 'telefon') paintWarn(); }
+      oninput: (ev) => { d[key] = ev.target.value; if (key === 'name' || key === 'telefon' || key === 'email') paintWarn(); }
     }, extra || {}));
     const date = (key) => h('input', { class: 'inp', type: 'date', value: d[key] || '', onchange: (ev) => { d[key] = ev.target.value; if (key === 'start' && (!d.ende || d.ende < d.start)) { d.ende = d.start; paintEdit(); return; } paintWarn(); } });
     const time = (key) => h('input', { class: 'inp', type: 'time', value: d[key] || '', onchange: (ev) => { d[key] = ev.target.value; } });
@@ -1414,6 +1451,8 @@
 
     const warnEl = h('div', { class: 'warnbox', style: 'display:none' });
     e.warnEl = warnEl;
+    const kwEl = h('div', { class: 'kwbox', style: 'display:none' });
+    e.kwEl = kwEl;
 
     const prow = d.positionen.map((p, i) => {
       const names = state.arts.map((a) => a.name);
@@ -1456,7 +1495,7 @@
         h('div', { class: 'ct' }, 'Artikel'),
         prow,
         h('button', { class: 'btn sec', onclick: () => { d.positionen.push({ artikel: '', anzahl: 1 }); paintEdit(); } }, '+ Artikel hinzufügen'),
-        warnEl),
+        warnEl, kwEl),
       h('div', { class: 'box' },
         h('div', { class: 'ct' }, 'Zusatzposten (Fluid, Transport, Rabatt …)'),
         (d.extras || []).map((x, i) => h('div', { class: 'prow xrow' },
@@ -1548,10 +1587,12 @@
       b.status === 'abgeholt' ? h('span', { class: 'chip st-abgeholt', style: 'align-self:center' }, 'Abgeholt ✓') : null,
       b.status === 'zurueck' ? h('span', { class: 'chip st-zurueck', style: 'align-self:center' }, 'Zurück ✓') : null,
       rechBtn(b),
+      kwMatches(b).length ? null : h('button', { class: 'cb kwb', onclick: () => openWarn({ name: b.name || '', telefon: b.telefon || '', email: b.email || '' }) }, '⚠️ Kundenwarnung'),
       sm ? null : h('button', { class: 'cb sperr', onclick: () => { state.pickup = null; openSperr({ name: b.name || '', telefon: b.telefon || '' }); } }, '🚫 Kunde sperren'));
     return h('div', { class: 'ov', id: 'pickupov' }, h('div', { class: 'ovin' },
       h('div', { class: 'ovtop' }, h('h2', {}, 'Abholung'), h('button', { class: 'btn sec', onclick: closePickup }, 'Schließen')),
       sm ? h('div', { class: 'warnbox err2' }, '🚫 Gesperrter Kunde' + (sm.grund ? ' – ' + sm.grund : '')) : null,
+      kwBox(b),
       slip, pzBox(b), due, acts, h('div', { style: 'height:10px' }), info));
   }
 
@@ -2118,7 +2159,7 @@
       const offen = Math.max(0, b.preis - b.anzahlung);
       const money = g.mode === 'kaut' ? 'Kaution ' + eur(b.kaution) : 'Preis ' + eur(b.preis) + ' · bezahlt ' + eur(Math.min(b.anzahlung, b.preis)) + ' · offen ' + eur(offen);
       const row = h('div', { class: 'brow' + (g.pickup ? ' clickable' : ''), style: '--pc:' + bookCatColor(b), onclick: g.pickup ? () => { state.info = null; openPickup(b); } : null }, h('i'), h('div', { class: 'bcol' },
-        h('div', {}, h('b', {}, b.artikel || 'Ohne Artikel'), ' – ' + (b.name || 'Ohne Name'), sperrMatch(b) ? ' 🚫' : ''),
+        h('div', {}, h('b', {}, b.artikel || 'Ohne Artikel'), ' – ' + (b.name || 'Ohne Name'), sperrMatch(b) ? ' 🚫' : '', kwMatches(b).length ? ' ⚠️' : ''),
         h('div', { class: 'bt' }, h('b', {}, fmtShort(b.start)), b.ende !== b.start ? ' – ' + fmtShort(b.ende) : '', b.abholzeit ? ' · ab ' + b.abholzeit : ''),
         h('div', { class: 'bt' }, money),
         g.retBtn ? h('button', { class: 'cb ret', style: 'margin-top:6px', onclick: async (ev) => { ev.stopPropagation(); await patchBooking(b, { status: 'zurueck', statusVorher: b.status }); I.groups.forEach((x) => { x.rows = x.rows.filter((r) => r.id !== b.id); }); render(); toast('Als zurückgebracht markiert'); } }, 'Als zurückgebracht markieren') : null),
@@ -2159,6 +2200,60 @@
     await DB.replaceAll('artikel', list);
     state.artikelAt = nowIso(); await DB.setMeta('artikelAt', state.artikelAt);
     await markDirty(); await load(); render();
+  }
+  async function saveWarn(list) {
+    await DB.setMeta('warnliste', list);
+    state.warnAt = nowIso(); await DB.setMeta('warnAt', state.warnAt);
+    await markDirty(); await load(); render();
+  }
+  function openWarn(pre) { state.menu = false; state.pickup = null; state.warnOpen = true; state.warnPre = pre || null; state.warnDelArm = null; state.warnEdit = null; render(); window.scrollTo(0, 0); }
+  function viewWarn() {
+    const pre = state.warnPre || {}; state.warnPre = null;
+    const nameI = h('input', { class: 'inp', type: 'text', placeholder: 'Name oder Firma (mehrere mit Komma)', value: pre.name || '' });
+    const telI = h('input', { class: 'inp', type: 'text', placeholder: 'Telefon (optional)', value: pre.telefon || '' });
+    const mailI = h('input', { class: 'inp', type: 'text', placeholder: 'E-Mail (optional)', value: pre.email || '' });
+    const grundI = h('textarea', { class: 'inp', rows: '3', placeholder: 'Grund, z. B. Schneemaschine nass zurückgegeben (04.12.2026)' });
+    const add = async () => {
+      const name = nameI.value.trim(), telefon = telI.value.trim(), email = mailI.value.trim(), grund = grundI.value.trim();
+      if (!name && !telefon && !email) { toast('Name, Telefon oder E-Mail angeben'); return; }
+      const slug = (name || telefon || email).toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'kunde';
+      await saveWarn(state.warn.concat([{ id: slug + '-' + Date.now().toString(36), name, telefon, email, grund, erstellt: iso(new Date()) }]));
+      toast('Kundenwarnung gespeichert');
+    };
+    const rowFor = (e) => {
+      if (state.warnEdit === e.id) {
+        const n = h('input', { class: 'inp', type: 'text', value: e.name || '', placeholder: 'Name oder Firma' });
+        const t = h('input', { class: 'inp', type: 'text', value: e.telefon || '', placeholder: 'Telefon' });
+        const m = h('input', { class: 'inp', type: 'text', value: e.email || '', placeholder: 'E-Mail' });
+        const g = h('textarea', { class: 'inp', rows: '3', placeholder: 'Grund' }); g.value = e.grund || '';
+        return h('div', { class: 'r kwedit' }, h('div', { style: 'display:flex;flex-direction:column;gap:8px;width:100%' }, n, t, m, g,
+          h('div', { style: 'display:flex;gap:8px' },
+            h('button', { class: 'btn', onclick: async () => {
+              if (!n.value.trim() && !t.value.trim() && !m.value.trim()) { toast('Name, Telefon oder E-Mail angeben'); return; }
+              state.warnEdit = null;
+              await saveWarn(state.warn.map((x) => (x.id === e.id ? Object.assign({}, x, { name: n.value.trim(), telefon: t.value.trim(), email: m.value.trim(), grund: g.value.trim() }) : x)));
+              toast('Gespeichert');
+            } }, 'Speichern'),
+            h('button', { class: 'btn sec', onclick: () => { state.warnEdit = null; render(); } }, 'Abbrechen'))));
+      }
+      return h('div', { class: 'r' },
+        h('span', { style: 'flex:1;min-width:0' }, h('b', { style: 'font-size:15px;text-align:left' }, e.name || '(ohne Namen)'),
+          e.telefon ? h('div', { class: 'pextra', style: 'margin:2px 0 0' }, '☎ ' + e.telefon) : null,
+          e.email ? h('div', { class: 'pextra', style: 'margin:2px 0 0' }, '✉ ' + e.email) : null,
+          e.grund ? h('div', { class: 'kwgrund' }, e.grund) : null),
+        h('div', { style: 'display:flex;flex-direction:column;gap:6px;flex:none' },
+          h('button', { class: 'cb', onclick: () => { state.warnEdit = e.id; state.warnDelArm = null; render(); } }, 'Bearbeiten'),
+          h('button', { class: 'cb sperr', onclick: async () => {
+            if (state.warnDelArm !== e.id) { state.warnDelArm = e.id; render(); return; }
+            state.warnDelArm = null; await saveWarn(state.warn.filter((x) => x.id !== e.id)); toast('Entfernt');
+          } }, state.warnDelArm === e.id ? 'Wirklich entfernen?' : 'Entfernen')));
+    };
+    return h('div', { class: 'ov', id: 'warnov' }, h('div', { class: 'ovin' },
+      h('div', { class: 'ovtop' }, h('h2', {}, 'Kundenwarnungen'), h('button', { class: 'btn', onclick: () => { state.warnOpen = false; render(); } }, 'Fertig')),
+      h('div', { class: 'pextra', style: 'margin:0 0 10px;font-size:13.5px' }, 'Milder als die Sperrliste: Der Kunde darf weiter buchen, du bekommst aber einen gelben Hinweis mit dem Grund. Abgleich über Name, Telefon oder E-Mail, auch über Teile davon.'),
+      h('div', { class: 'slip pad' }, h('div', { class: 'ct' }, '⚠️ Kundenwarnung anlegen'),
+        h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, nameI, telI, mailI, grundI, h('button', { class: 'btn', onclick: add }, 'Hinzufügen'))),
+      h('div', { class: 'slip pad' }, state.warn.length ? state.warn.map(rowFor) : h('div', { class: 'empty' }, 'Noch keine Kundenwarnungen.'))));
   }
   function openSperr(pre) { state.menu = false; state.sperrOpen = true; state.sperrPre = pre || null; state.sperrDelArm = null; render(); window.scrollTo(0, 0); }
   function viewSperr() {
@@ -2656,12 +2751,13 @@
     const done = (await DB.getMeta('eingangDone')) || [];
     const files = await GDRIVE.listInbox();
     const fresh = files.filter((f) => done.indexOf(f.id) < 0).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    let neu = 0, geaendert = 0, weg = 0, bestand = 0; const warn = [];
+    let neu = 0, geaendert = 0, weg = 0, bestand = 0, kwNeu = 0; const warn = [];
     for (const f of fresh) {
       let j;
       try { j = await GDRIVE.download(f.id); } catch (e) { warn.push(f.name + ': nicht lesbar'); continue; }
       const list = Array.isArray(j) ? j : (j && Array.isArray(j.buchungen) ? j.buchungen : []);
       const del = j && Array.isArray(j.loeschen) ? j.loeschen.map(String) : [];
+      const kwUp = j && Array.isArray(j.warnungen) ? j.warnungen.filter((x) => x && (x.name || x.telefon || x.email)) : []; // Kundenwarnungen: { id?, name, telefon, email, grund }
       const artUp = j && Array.isArray(j.artikel) ? j.artikel.filter((x) => x && x.name && x.menge != null) : []; // Bestandsänderungen: { name, menge }
       try {
         // Jeder Eintrag einzeln: ein unbrauchbarer Eintrag (z. B. Änderung an einer Buchung, die es in der App nicht gibt) darf die anderen nicht blockieren
@@ -2675,12 +2771,24 @@
           try { it = prepItems([o])[0]; } catch (e) { warn.push(f.name + ': Eintrag ' + (i + 1) + (o && o.id ? ' („' + o.id + '“)' : '') + ' übersprungen, ' + String(e.message || e).replace(/^Eintrag \d+ /, '')); badItems++; continue; }
           const d = Object.assign({}, it.b, { positionen: (it.b.positionen || Avail.positionsOf(it.b, state.arts)).map((p) => ({ artikel: p.artikel, anzahl: p.anzahl })) });
           editWarnings(d).forEach((w) => warn.push((it.b.name || 'Buchung') + ': ' + w));
+          kwMatches(it.b).forEach((e) => warn.push((it.b.name || 'Buchung') + ': ⚠️ Kundenwarnung' + (e.grund ? ': ' + e.grund : '')));
           await saveBooking(it.b);
           if (it.isNew) neu++; else geaendert++;
           okItems++;
         }
         if (list.length && !okItems && badItems) continue; // komplett unbrauchbar: nicht als erledigt merken
         for (const id of del) { const b = state.bookings.find((x) => x.id === id); if (b) { await removeBooking(b); weg++; } }
+        if (kwUp.length) {
+          let wl = state.warn.map((x) => Object.assign({}, x)), ch = 0;
+          kwUp.forEach((u, i) => {
+            const id = String(u.id || ((u.name || u.telefon || u.email).toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) + '-' + (u.erstellt || iso(new Date())).replace(/-/g, '')));
+            const e = kwNorm(Object.assign({ erstellt: iso(new Date()) }, u, { id }), i);
+            const k = wl.findIndex((x) => x.id === id);
+            if (k >= 0) wl[k] = e; else wl.push(e);
+            ch++;
+          });
+          if (ch) { await saveWarn(wl); kwNeu += ch; }
+        }
         if (artUp.length) {
           const list = state.arts.map((x) => Object.assign({}, x));
           artUp.forEach((u) => { const t = list.find((x) => x.name === u.name); if (t) { t.menge = Number(u.menge); bestand++; } else warn.push('Bestand: Artikel "' + u.name + '" nicht gefunden'); });
@@ -2690,7 +2798,7 @@
       done.push(f.id);
     }
     await DB.setMeta('eingangDone', done.slice(-200));
-    return { neu, geaendert, weg, bestand, warn, dateien: fresh.length, gesehen: files.length, neuste: files.length ? files.map((f) => f.name).sort().pop() : '' };
+    return { neu, geaendert, weg, bestand, kw: kwNeu, warn, dateien: fresh.length, gesehen: files.length, neuste: files.length ? files.map((f) => f.name).sort().pop() : '' };
   }
 
   function syncBanner() {
@@ -2846,6 +2954,7 @@
     if (state.info) app.append(viewInfo());
     if (state.search) app.append(viewSearch());
     if (state.sperrOpen) app.append(viewSperr());
+    if (state.warnOpen) app.append(viewWarn());
     if (state.bestandOpen) app.append(viewBestandEdit());
     if (state.gev) app.append(viewGev());
     window.scrollTo(0, y);

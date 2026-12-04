@@ -642,3 +642,10 @@ select.inp.wheel{min-height:48px;font-size:17px;font-weight:600;width:100%}
 /* v91: Abholung erledigt (abgeholt/zurück): Kennzeichen und Zeile halb blau, halb orange */
 .runrow.rr-done{background:linear-gradient(90deg,rgba(37,99,235,.20) 50%,rgba(249,115,22,.22) 50%)}
 .runrow.rr-done em{background:linear-gradient(90deg,var(--pc) 50%,#f97316 50%)}
+/* v94: Kundenwarnung (gelb, milder als die Sperrliste) */
+.kwbox{background:#f5c518;color:#2b1d00;border-radius:12px;padding:9px 12px;margin:8px 0;font-size:14px;font-weight:700;line-height:1.35;white-space:pre-wrap}
+.kwbox div + div{margin-top:4px}
+.cb.kwb{background:#f5c518;color:#2b1d00;font-weight:700}
+.kwgrund{margin:4px 0 0;padding:6px 9px;border-radius:8px;background:rgba(245,197,24,.18);font-size:13.5px;white-space:pre-wrap;text-align:left}
+.kwedit{display:block}
+textarea.inp{resize:vertical;font-family:inherit}

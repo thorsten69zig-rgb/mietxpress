@@ -22,7 +22,7 @@ const GDRIVE = (function () {
 
   // Eingangsdateien von Claude (Scope drive.readonly nötig, damit die App Dateien anderer Herkunft sieht)
   async function listInbox() {
-    const q = "name contains 'mietxpress-eingang' and trashed=false";
+    const q = "(name contains 'mietxpress-eingang' or name contains 'mietxpress-warnung') and trashed=false"; // 'warnung'-Dateien lesen nur Versionen ab v94 (ältere Apps überspringen sie, ohne sie zu verbrauchen)
     const url = FILES + '?q=' + encodeURIComponent(q) + '&spaces=drive&orderBy=createdTime&pageSize=100&fields=files(id,name)';
     const res = await check(await GCAL.authFetch(url), 'Eingang');
     const j = await res.json();
@@ -73,6 +73,16 @@ const GDRIVE = (function () {
     return { items: l, at: lAt || null, upload: !same(l, r) };
   }
 
+  // Kundenwarnungen: die Fassung mit dem neueren Zeitstempel (warnAt) gewinnt als Ganzes, auch wenn sie leer ist (so kommt ein gelöschter Eintrag nicht zurück)
+  function pickWarn(l, lAt, r, rAt) {
+    l = Array.isArray(l) ? l : []; r = Array.isArray(r) ? r : [];
+    lAt = lAt || ''; rAt = rAt || '';
+    if (rAt > lAt) return { items: r, at: rAt, upload: false };
+    if (lAt > rAt) return { items: l, at: lAt, upload: true };
+    if (!lAt && !rAt) return !l.length && r.length ? { items: r, at: null, upload: false } : { items: l, at: null, upload: l.length > 0 && !same(l, r) };
+    return { items: l, at: lAt, upload: !same(l, r) };
+  }
+
   function merge(L, R) {
     L = L || {}; R = R || {};
     const lt = L.geloescht || {}, rt = R.geloescht || {};
@@ -104,9 +114,10 @@ const GDRIVE = (function () {
     }));
     const art = pickSet(L.artikel, L.artikelAt, R.artikel, R.artikelAt);
     const sp = pickSet(L.sperrliste, L.sperrAt, R.sperrliste, R.sperrAt);
-    if (art.upload || sp.upload) upload = true;
+    const wl = pickWarn(L.warnliste, L.warnAt, R.warnliste, R.warnAt);
+    if (art.upload || sp.upload || wl.upload) upload = true;
     return { buchungen: out, artikel: art.items, sperrliste: sp.items, geloescht: tomb,
-      artikelAt: art.at, sperrAt: sp.at, stat, upload };
+      artikelAt: art.at, sperrAt: sp.at, warnliste: wl.items, warnAt: wl.at, stat, upload };
   }
 
   // Screenshot/Bild ins Drive legen (Name beginnt mit mietxpress-screenshot, damit Claude es findet)
