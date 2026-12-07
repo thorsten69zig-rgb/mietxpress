@@ -655,3 +655,6 @@ textarea.inp{resize:vertical;font-family:inherit}
 .paybd .pzl{color:#e6ecff;font-size:13.5px;line-height:1.45;opacity:.92}
 .paybd .pzl.mute{opacity:.65}
 .paybd .pzl.sum{font-weight:800;margin-top:4px;padding-top:4px;border-top:1px dashed rgba(255,255,255,.25);opacity:1}
+
+.langset{display:block;font-size:13px;color:var(--mut,#9aa);padding:6px 2px}
+.langset .inp{display:inline-block;width:64px;margin:0 4px;padding:4px 6px;text-align:center}

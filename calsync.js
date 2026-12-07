@@ -9,7 +9,11 @@ const CALSYNC = (function () {
   const eur = (n) => (Number(n) || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const isDemo = (id) => /^demo\d+$/.test(String(id));
 
-  const title = (b) => (b.artikel || 'Buchung') + (b.name ? ' – ' + b.name : '');
+  // Langzeit-Buchungen (Dauer in Kalendertagen > Schwelle) stehen im Kalender nur als ein Termin am Rückgabetag
+  let LANG = 7;
+  const setLang = (n) => { LANG = Math.max(0, Math.floor(Number(n)) || 0); };
+  const isLang = (b) => LANG > 0 && b.start && Math.round((parse(b.ende || b.start) - parse(b.start)) / 864e5) + 1 > LANG;
+  const title = (b) => (isLang(b) ? 'Rückgabe: ' : '') + (b.artikel || 'Buchung') + (b.name ? ' – ' + b.name : '');
 
   function description(b) {
     const lines = [];
@@ -24,12 +28,20 @@ const CALSYNC = (function () {
   }
 
   // Unterschrift der Daten, die im Kalender stehen – ändert sie sich, wird der Termin nachgezogen
-  const sig = (b) => [b.artikel, b.name, b.telefon, b.adresse, b.plattform, b.start, b.ende, b.abholzeit, b.rueckzeit, b.status, b.notiz, b.preis].join('|');
+  const sig = (b) => [b.artikel, b.name, b.telefon, b.adresse, b.plattform, b.start, b.ende, b.abholzeit, b.rueckzeit, b.status, b.notiz, b.preis].join('|') + (isLang(b) ? '|L' : '');
 
   function event(b) {
     const ev = { summary: title(b), description: description(b) };
     const ende = b.ende || b.start;
-    if (!(b.abholzeit || b.rueckzeit)) {
+    if (isLang(b)) {
+      if (b.rueckzeit) {
+        const p = b.rueckzeit.split(':').map(Number), e = new Date(2000, 0, 1, p[0] + 1, p[1] || 0); // 1 Stunde Dauer
+        const endT = e.getDate() === 1 ? pad(e.getHours()) + ':' + pad(e.getMinutes()) : '23:59';
+        ev.start = { dateTime: ende + 'T' + b.rueckzeit + ':00', timeZone: 'Europe/Berlin' };
+        ev.end = { dateTime: ende + 'T' + endT + ':00', timeZone: 'Europe/Berlin' };
+      } else { ev.start = { date: ende }; ev.end = { date: nextDay(ende) }; }
+      ev.description = 'Langzeitmiete ab ' + b.start + ' (nur Rückgabetag im Kalender)\n' + ev.description;
+    } else if (!(b.abholzeit || b.rueckzeit)) {
       ev.start = { date: b.start };
       ev.end = { date: nextDay(ende) };
     } else {
@@ -87,5 +99,5 @@ const CALSYNC = (function () {
     return stat;
   }
 
-  return { title, description, sig, event, plan, run };
+  return { title, description, sig, event, plan, run, setLang, isLang };
 })();

@@ -35,6 +35,16 @@
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 86400000 + 1) / 7); };
   const eur = (n) => (Number(n) || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 
+  // Langzeit-Buchungen: ab so vielen Kalendertagen erscheint die Buchung im Kalender nur am Start- und Rückgabetag (0 = aus)
+  try { const v = localStorage.getItem('mxLang'); state.langTage = v == null ? 7 : Math.max(0, Math.floor(Number(v)) || 0); } catch (e) { state.langTage = 7; }
+  CALSYNC.setLang(state.langTage);
+  const isLang = (b) => state.langTage > 0 && Math.round((parse(b.ende || b.start) - parse(b.start)) / 864e5) + 1 > state.langTage;
+  const langShows = (b, ds) => !isLang(b) || ds === b.start || ds === (b.ende || b.start);
+  function setLangTage(n) {
+    state.langTage = Math.max(0, Math.floor(Number(n)) || 0);
+    try { localStorage.setItem('mxLang', String(state.langTage)); } catch (e) {}
+    CALSYNC.setLang(state.langTage); render();
+  }
   state.cursor = new Date(today0().getFullYear(), today0().getMonth(), 1);
   state.sel = iso(today0());
   try { state.breit = localStorage.getItem('mxBreit') === '1'; } catch (e) { state.breit = false; }
@@ -270,8 +280,10 @@
       if (ev.cal !== 'nrw' && evKind(ev) === 'mx' && mxDup(ev)) return; // Kalendertermin ohne feste Verknüpfung, gleiche Daten + Kundenname wie eine Buchung
       let d = parse(ev.start);
       const end = parse(ev.ende);
+      const longEv = ev.cal !== 'nrw' && evKind(ev) === 'mx' && state.langTage > 0 && Math.round((end - d) / 864e5) + 1 > state.langTage;
       for (let n = 0; d <= end && n < 62; n++) {
         const k = iso(d);
+        if (longEv && k !== ev.start && k !== ev.ende) { d = addDays(d, 1); continue; }
         (m[k] = m[k] || []).push(ev);
         d = addDays(d, 1);
       }
@@ -485,6 +497,7 @@
     const m = {};
     state.bookings.forEach((b) => {
       if (!isActive(b)) return;
+      if (isLang(b)) { [b.start, b.ende || b.start].filter((x, i, ar) => ar.indexOf(x) === i).forEach((k) => (m[k] = m[k] || []).push(b)); return; }
       let d = parse(b.start);
       const end = parse(b.ende);
       for (let n = 0; d <= end && n < 62; n++) {
@@ -847,6 +860,7 @@
           const col = bookCatColor(b);
           return h('span', { class: 'pc' + (b.status === 'zurueck' ? ' done' : ''), style: 'border-left:4px solid ' + col + ';background:' + col + '66' },
             h('span', { class: 'pn' }, abbrTile(artLine(b)) || b.name || '—'),
+            isLang(b) ? h('span', { class: 'pt' }, b.start === ds ? '↑ Start' + (b.abholzeit || b.zeit ? ' ' + (b.abholzeit || b.zeit) : '') : '↓ Rückgabe' + (b.rueckzeit ? ' ' + b.rueckzeit : '')) :
             (b.start === ds ? (b.abholzeit || b.zeit || '') : (b.ende === ds ? (b.rueckzeit || '') : '')) ? h('span', { class: 'pt' }, (b.start === ds ? '↑ ' + (b.abholzeit || b.zeit) : '↓ ' + b.rueckzeit)) : null,
             b.start === ds && b.preis - b.anzahlung > 0 ? h('span', { class: 'po' }, 'Offen ' + eur(b.preis - b.anzahlung)) : null);
         }),
@@ -1039,7 +1053,7 @@
 
     // Panel
     const s = state.selA, e = state.selB, one = s === e;
-    const bs = active.filter((b) => b.start <= e && (b.ende || b.start) >= s).sort(sortByStart);
+    const bs = active.filter((b) => b.start <= e && (b.ende || b.start) >= s && (!isLang(b) || (b.start >= s && b.start <= e) || ((b.ende || b.start) >= s && (b.ende || b.start) <= e))).sort(sortByStart);
     const evSeen = {}, evl = [];
     for (let d = parse(s); iso(d) <= e && evl.length < 60; d = addDays(d, 1)) (ems[iso(d)] || []).forEach((ev) => { if (!evSeen[ev.id]) { evSeen[ev.id] = 1; evl.push(ev); } });
     evl.sort(byKind);
@@ -1205,6 +1219,8 @@
         } }, 'Musterbuchung 11.12. anlegen (zum Üben)'),
         h('button', { class: 'btn sec', onclick: () => { state.menu = false; render(); openMySig(); } }, getMySig() ? 'Meine Unterschrift ändern / löschen' : 'Meine Unterschrift zeichnen'),
         h('button', { class: 'btn sec', onclick: () => { try { localStorage.setItem('mxHeute', heuteOn() ? '0' : '1'); } catch (e) {} render(); } }, heuteOn() ? 'Heute-Übersicht ausblenden' : 'Heute-Übersicht einblenden'),
+        h('label', { class: 'langset' }, 'Langzeit-Buchungen: im Kalender nur Start & Rückgabe, ab mehr als ',
+          h('input', { class: 'inp', type: 'number', inputmode: 'numeric', min: '0', max: '365', value: String(state.langTage), onchange: (e) => setLangTage(e.target.value) }), ' Tagen (0 = aus)'),
         h('button', { class: 'btn', onclick: () => setSchnell(!state.schnell) }, state.schnell ? 'Zurück zur normalen Ansicht' : 'Schnellansicht (iPad) öffnen'),
         (() => { const st = h('div', { class: 'autohint' }); return h('div', {}, shotButton(() => 'allgemein', st), st); })(),
         h('button', { class: 'btn sec', onclick: () => { state.menu = false; state.bestandOpen = true; render(); window.scrollTo(0, 0); } }, 'Bestand bearbeiten'),
@@ -1222,7 +1238,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 96')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 97')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
