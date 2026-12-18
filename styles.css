@@ -658,3 +658,6 @@ textarea.inp{resize:vertical;font-family:inherit}
 
 .langset{display:block;font-size:13px;color:var(--mut,#9aa);padding:6px 2px}
 .langset .inp{display:inline-block;width:64px;margin:0 4px;padding:4px 6px;text-align:center}
+
+.foldtop{display:flex;justify-content:flex-end;margin:0 0 8px}
+.foldbtn{border:0;background:#3d4d85;color:#fff;border-radius:999px;padding:9px 18px;font-size:15px;font-weight:800;box-shadow:0 0 0 2px rgba(255,255,255,.25)}

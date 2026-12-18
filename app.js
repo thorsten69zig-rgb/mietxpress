@@ -668,7 +668,7 @@
     const tot = Math.round((parse(e) - parse(b.start)) / 864e5) + 1, nth = Math.round((parse(ds) - parse(b.start)) / 864e5) + 1;
     return { t: 'Tag ' + nth + '/' + tot, c: 'due' };
   }
-  function card(b, selDay) {
+  function card(b, selDay, onClose) {
     const fm = foldMode(b);
     if (fm && !state.open['z' + b.id]) return doneRow(b, fm);
     const ref = refDay(), endD = b.ende || b.start;
@@ -688,6 +688,7 @@
     return h('div', { class: 'card' + (b.status === 'storniert' ? ' cancel' : '') + (todo ? ' todo' : ''), style: '--pc:' + bookCatColor(b) },
       h('div', { class: 'stripe' }),
       h('div', { class: 'body' },
+        (onClose || fm) ? h('div', { class: 'foldtop' }, h('button', { class: 'foldbtn', onclick: onClose || (() => { state.open['z' + b.id] = false; render(); }) }, '▴ Einklappen')) : null,
         h('div', { class: 'top' }, h('span', { class: 'when ' + due.c }, due.t),
           h('span', { class: 'tr' }, isKombi(b) ? h('span', { class: 'kombi' }, 'KOMBI') : null, h('span', { class: 'chip st-' + b.status }, stLabel))),
         h('div', { class: 'name' }, artLine(b) || '(ohne Artikel)'),
@@ -894,8 +895,7 @@
           h('span', {}, (kwMatches(b).length ? '⚠️ ' : '') + (b.name || '') + ' · ' + info),
           h('i', {}, '▾ aufklappen')));
       } else {
-        P.append(h('button', { class: 'runclose', onclick: toggle }, '▴ Einklappen · ' + (abbrArt(b.artikel) || b.name)));
-        P.append(card(b, state.sel));
+        P.append(card(b, state.sel, toggle));
         P.append(h('button', { class: 'runclose runclose2', onclick: toggle }, '▴ Einklappen'));
       }
     });
@@ -1238,7 +1238,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 97')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 98')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
