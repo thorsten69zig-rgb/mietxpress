@@ -18,7 +18,9 @@ const Avail = (function () {
   function canon(name, arts) {
     if (!name || !arts || !arts.length) return name;
     if (artByName(arts, name)) return name;
-    const nt = toks(name); if (!nt.length) return name;
+    let nt = toks(name); if (!nt.length) return name;
+    const AL = { 'nebelmaschine fog beamz': 'nebelmaschine', 'nebelmaschine fog': 'nebelmaschine' }; // alte Bezeichnung
+    if (AL[nt.join(' ')]) nt = AL[nt.join(' ')].split(' ');
     const key = nt.join(' ');
     let best = null, bestExtra = 1e9;
     arts.forEach((a) => {

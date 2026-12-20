@@ -162,7 +162,24 @@
   }
 
   // ===== Laden / Speichern =====
+  // Umbenennung "Nebelmaschine Fog Beamz" -> "Nebelmaschine": Bestand und alle Buchungen werden einmalig nachgezogen
+  async function migrateNebel() {
+    const O = 'Nebelmaschine Fog Beamz', N = 'Nebelmaschine', fix = (s) => (typeof s === 'string' ? s.split(O).join(N) : s);
+    const [arts, bs] = await Promise.all([DB.getAll('artikel'), DB.getAll('buchungen')]);
+    if (arts.some((x) => x.name === O)) {
+      const hasN = arts.some((x) => x.name === N);
+      const list = arts.filter((x) => !(hasN && x.name === O)).map((x) => (x.name === O ? Object.assign({}, x, { name: N }) : x));
+      await DB.replaceAll('artikel', list);
+      await DB.setMeta('artikelAt', nowIso()); await DB.setMeta('dirty', 1);
+    }
+    for (const b of bs) {
+      if (JSON.stringify([b.artikel, b.positionen]).indexOf(O) < 0) continue;
+      await DB.put('buchungen', Object.assign({}, b, { artikel: fix(b.artikel), positionen: (b.positionen || []).map((p) => Object.assign({}, p, { artikel: fix(p.artikel) })), geaendert: nowIso() }));
+      await DB.setMeta('dirty', 1);
+    }
+  }
   async function load() {
+    await migrateNebel();
     const [b, a, s, imp] = await Promise.all([
       DB.getAll('buchungen'), DB.getAll('artikel'), DB.getAll('sperrliste'), DB.getMeta('importAt')
     ]);
@@ -798,7 +815,7 @@
   const ABBR = [['Hüpfburg Kleines Schloss', 'HB Kl. Schloss'], ['Hüpfburg Schloss', 'HB Schloss'], ['Hüpfburg Slide', 'HB Slide'], ['Hüpfburg Space', 'HB Space'],
     ['Popcornmaschine Star', 'Popcorn'], ['Zuckerwattenmaschine Sweet', 'Zuckerwatte'], ['Slush Eis Maschine Ninja', 'Slush'], ['Crepes Maschine Paris', 'Crepes'],
     ['Speisewärmer Eat', 'Speisewärmer'], ['Glühweinkocher/Wasserkocher', 'Glühwein'], ['kukki Cocktail-Toaster', 'Cocktail-Toaster'], ['Aperol Spritz Maschine', 'Aperol'],
-    ['PartyBox JBL 520', 'PartyBox'], ['Nebelmaschine Fog Beamz', 'Nebel'], ['Schneemaschine/Schaumkanone Snow', 'Schnee'], ['LED Lichtanlage', 'LED-Licht'],
+    ['PartyBox JBL 520', 'PartyBox'], ['Nebelmaschine', 'Nebel'], ['Schneemaschine/Schaumkanone Snow', 'Schnee'], ['LED Lichtanlage', 'LED-Licht'],
     ['DJ & Party Paket', 'DJ-Paket'], ['Party-Kühlschrank/Akku-Kühlbox', 'Kühlschrank'], ['Bierzeltgarnitur', 'Bierzelt']];
   function abbrArt(t) {
     let s = String(t || '');
@@ -1238,7 +1255,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 99')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 100')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -1586,7 +1603,7 @@
   // ===== Abholung, Mietvertrag, Rechnung, Statistik, Sperrliste, Bestand =====
   const ACCS = {
     'Hüpfburg Schloss': 'Lüfter und Unterlegplane', 'Hüpfburg Slide': 'Lüfter und Unterlegplane', 'Hüpfburg Space': 'Lüfter und Unterlegplane', 'Hüpfburg Kleines Schloss': 'Lüfter und Unterlegplane',
-    'Popcornmaschine Star': 'Schaufel', 'PartyBox JBL 520': 'Hülle und Akku', 'Nebelmaschine Fog Beamz': 'Fernbedienung', 'LED Lichtanlage': 'Ständer',
+    'Popcornmaschine Star': 'Schaufel', 'PartyBox JBL 520': 'Hülle und Akku', 'Nebelmaschine': 'Fernbedienung', 'LED Lichtanlage': 'Ständer',
     'Zuckerwattenmaschine Sweet': 'Zuckerlöffel', 'Schneemaschine/Schaumkanone Snow': 'Fernbedienung (Funk und Kabel)', 'Crepes Maschine Paris': 'Wender und Verteiler',
     'Party-Kühlschrank/Akku-Kühlbox': 'Akku', 'DJ & Party Paket': '2x Mikro, 2x JBL 520, 2x Ständer, Nebelmaschine, Partylicht'
   };
@@ -1657,7 +1674,7 @@
   const BOXMAP = {
     'Hüpfburg Schloss': ['L', 0], 'Hüpfburg Slide': ['L', 1], 'Hüpfburg Space': ['L', 2], 'Hüpfburg Kleines Schloss': ['L', 3],
     'Popcornmaschine Star': ['L', 4], 'Slush Eis Maschine Ninja': ['L', 5], 'PartyBox JBL 520': ['L', 6],
-    'Nebelmaschine Fog Beamz': ['L', 7], 'LED Lichtanlage': ['L', 8],
+    'Nebelmaschine': ['L', 7], 'LED Lichtanlage': ['L', 8],
     'Zuckerwattenmaschine Sweet': ['R', 0], 'Schneemaschine/Schaumkanone Snow': ['R', 1], 'Speisewärmer Eat': ['R', 2],
     'Crepes Maschine Paris': ['R', 3], 'Stehtisch': ['R', 4], 'Bierzeltgarnitur': ['R', 5],
     'Party-Kühlschrank/Akku-Kühlbox': ['R', 6], 'DJ & Party Paket': ['R', 7], 'Glühweinkocher/Wasserkocher': ['R', 8],
@@ -2425,7 +2442,7 @@
     ] },
     { cat: 'Spezialmaschinen', short: 'Maschinen', items: [
       { n: 'Schneemaschine Snow', inv: 'Schneemaschine/Schaumkanone Snow', p: [50, 70, 90], k: 50, x: ['+ Schnee Paket 1: 22 €'] },
-      { n: 'Nebelmaschine Fog / Fog Beamz', inv: 'Nebelmaschine Fog Beamz', p: [20, 30, 40], k: 50, x: ['+ Nebel Paket 1: 10 €'] }
+      { n: 'Nebelmaschine', inv: 'Nebelmaschine', p: [20, 30, 40], k: 50, x: ['+ Nebel Paket 1: 10 €'] }
     ] }
   ];
   const diffDays = (a, b) => Math.round((Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()) - Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())) / 86400000);
@@ -2642,7 +2659,7 @@
     const h0 = String(parseInt(m[1], 10));
     return m[2] === '00' ? h0 + ' Uhr' : h0 + ':' + m[2] + ' Uhr';
   }
-  const GEN = { 'Hüpfburg Schloss': 'die', 'Hüpfburg Kleines Schloss': 'die', 'Hüpfburg Slide': 'die', 'Hüpfburg Space': 'die', 'Popcornmaschine Star': 'die', 'Zuckerwattenmaschine Sweet': 'die', 'Slush Eis Maschine Ninja': 'die', 'Crepes Maschine Paris': 'die', 'Speisewärmer Eat': 'der', 'Glühweinkocher/Wasserkocher': 'der', 'PartyBox JBL 520': 'die', 'Nebelmaschine Fog Beamz': 'die', 'Schneemaschine/Schaumkanone Snow': 'die', 'LED Lichtanlage': 'die', 'DJ & Party Paket': 'das', 'Stehtisch': 'der', 'Bierzeltgarnitur': 'die', 'Party-Kühlschrank/Akku-Kühlbox': 'der', 'Aperol Spritz Maschine': 'die', 'kukki Cocktail-Toaster': 'der' };
+  const GEN = { 'Hüpfburg Schloss': 'die', 'Hüpfburg Kleines Schloss': 'die', 'Hüpfburg Slide': 'die', 'Hüpfburg Space': 'die', 'Popcornmaschine Star': 'die', 'Zuckerwattenmaschine Sweet': 'die', 'Slush Eis Maschine Ninja': 'die', 'Crepes Maschine Paris': 'die', 'Speisewärmer Eat': 'der', 'Glühweinkocher/Wasserkocher': 'der', 'PartyBox JBL 520': 'die', 'Nebelmaschine': 'die', 'Schneemaschine/Schaumkanone Snow': 'die', 'LED Lichtanlage': 'die', 'DJ & Party Paket': 'das', 'Stehtisch': 'der', 'Bierzeltgarnitur': 'die', 'Party-Kühlschrank/Akku-Kühlbox': 'der', 'Aperol Spritz Maschine': 'die', 'kukki Cocktail-Toaster': 'der' };
   const DISP = { 'Crepes Maschine Paris': 'Crêpes Maschine Paris', 'Schneemaschine/Schaumkanone Snow': 'Schneemaschine', 'Party-Kühlschrank/Akku-Kühlbox': 'Party-Kühlschrank', 'Glühweinkocher/Wasserkocher': 'Glühweinkocher', 'Speisewärmer Eat': 'Speisewärmer' };
   function msgTexts(o) {
     const sig = 'Thorsten Müller';
