@@ -1255,7 +1255,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 100')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 101')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -2859,7 +2859,11 @@
         }
         if (artUp.length) {
           const list = state.arts.map((x) => Object.assign({}, x));
-          artUp.forEach((u) => { const t = list.find((x) => x.name === u.name); if (t) { t.menge = Number(u.menge); bestand++; } else warn.push('Bestand: Artikel "' + u.name + '" nicht gefunden'); });
+          artUp.forEach((u) => { const t = list.find((x) => x.name === u.name); if (t) { t.menge = Number(u.menge); bestand++; }
+            else if (u.kategorie) { // neuer Artikel (nur mit Kategorie)
+              const mx = list.reduce((m, x) => Math.max(m, x.sort || 0), 0);
+              list.push({ id: String(u.name).toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-').replace(/^-+|-+$/g, '') || 'artikel-' + Date.now(), name: String(u.name), kategorie: String(u.kategorie), menge: Math.max(0, Number(u.menge) || 0), sort: mx + 1 }); bestand++;
+            } else warn.push('Bestand: Artikel "' + u.name + '" nicht gefunden'); });
           if (bestand) await saveArts(list);
         }
       } catch (e) { warn.push(f.name + ': ' + e.message); continue; }
