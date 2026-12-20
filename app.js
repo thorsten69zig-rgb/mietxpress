@@ -1102,7 +1102,7 @@
         return true;
       });
       list.sort(state.filter === 'anstehend' ? sortByStart : (a, b) => sortByStart(b, a));
-      out.replaceChildren(...(list.length ? list.map(card) : [h('div', { class: 'empty' }, 'Keine Buchungen gefunden.')]));
+      out.replaceChildren(...(list.length ? list.map((b) => card(b)) : [h('div', { class: 'empty' }, 'Keine Buchungen gefunden.')]));
     };
     const search = h('input', {
       class: 'inp', type: 'search', placeholder: 'Suchen: Name, Artikel, Telefon …', value: state.q, style: 'margin-bottom:10px',
@@ -1238,7 +1238,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 98')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 99')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -2357,7 +2357,7 @@
     cats.concat(['Sonstiges']).filter((v, i, a2) => a2.indexOf(v) === i).forEach((c) => { const o = document.createElement('option'); o.value = c; o.textContent = c; catS.append(o); });
     const mI = h('input', { class: 'inp', type: 'number', min: '0', value: '1', placeholder: 'Menge' });
     return h('div', { class: 'ov', id: 'bestandov' }, h('div', { class: 'ovin' },
-      h('div', { class: 'ovtop' }, h('h2', {}, 'Bestand bearbeiten'), h('button', { class: 'btn', onclick: () => { state.bestandOpen = false; render(); } }, 'Fertig')),
+      h('div', { class: 'ovtop' }, h('h2', {}, 'Bestand'), h('button', { class: 'btn', onclick: () => { state.bestandOpen = false; render(); } }, 'Fertig')),
       h('div', { class: 'pextra', style: 'margin:0 0 10px;font-size:13.5px' }, 'Anzahl je Artikel ändern, wird direkt gespeichert und beim Abgleichen nach Drive übertragen. Haken 📷 = bei diesem Artikel gibt es Zustandsfotos (Abholung/Rückgabe); Haken entfernen = kein Foto-Bereich.'),
       groups.length ? groups : h('div', { class: 'empty' }, 'Keine Artikel hinterlegt.'),
       h('div', { class: 'slip pad' }, h('div', { class: 'ct' }, 'Artikel hinzufügen'),
@@ -2600,19 +2600,15 @@
     render();
   }
   function quickDates() {
-    const t0 = today0(), dow = (t0.getDay() + 6) % 7, fr = addDays(t0, (4 - dow + 7) % 7);
-    const set = (a, b) => { state.pxa = false; state.pxr = false; state.pvon = a; state.pbis = b; state.pvt = '10:00'; state.pbt = '21:00'; render(); };
-    const cur = (state.pvon || '') + '|' + (state.pbis || '');
-    return h('div', { class: 'chips qd' }, [
-      ['Heute', iso(t0), ''],
-      ['Morgen', iso(addDays(t0, 1)), ''],
-      ['Fr–Sa', iso(fr), iso(addDays(fr, 1))],
-      ['Sa–So', iso(addDays(fr, 1)), iso(addDays(fr, 2))],
-      ['Fr–So', iso(fr), iso(addDays(fr, 2))]
-    ].map((c) => {
-      const on = cur === c[1] + '|' + c[2];
-      return h('button', { class: on ? 'on' : '', onclick: () => set(c[1], c[2]) }, (on ? '✓ ' : '') + c[0]);
-    }));
+    const set = (n) => () => {
+      const von = state.pvon || iso(today0());
+      state.pxa = false; state.pxr = false; state.pdays = null; state.pvon = von; state.pbis = iso(addDays(parse(von), n - 1));
+      state.pvt = state.pvt || '10:00'; state.pbt = state.pbt || '21:00'; render();
+    };
+    const cur = state.pvon ? pCalc().n : 0;
+    return h('div', { class: 'chips qd' }, [1, 2, 3].map((n) =>
+      h('button', { class: cur === n ? 'on' : '', onclick: set(n) }, (cur === n ? '✓ ' : '') + n + (n === 1 ? ' Tag' : ' Tage'))).concat([
+      h('button', { onclick: () => { state.bestandOpen = true; render(); window.scrollTo(0, 0); } }, '📦 Bestand')]));
   }
   function viewPreise(main) {
     if (state.pmode == null) { try { state.pmode = localStorage.getItem('mxPmode') || 'kacheln'; } catch (e) { state.pmode = 'kacheln'; } }
