@@ -1255,7 +1255,7 @@
           await DB.clearAll(); await load(); state.menu = false; render();
         } }, 'Alle lokalen Daten löschen'),
         file),
-      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 102')));
+      h('p', { class: 'stand' }, 'Alle Daten liegen auch lokal auf diesem Gerät und funktionieren ohne Internet. · App-Version 103')));
   }
 
   // ===== Bearbeiten (anlegen, ändern, löschen – alles lokal, Abgleich später) =====
@@ -2668,7 +2668,7 @@
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
     const wer = o.art && GEN[o.art] ? cap(GEN[o.art]) + ' ' + (DISP[o.art] || o.art) : '[PRODUKT]';
     return {
-      stamm: 'Hallo,\n\nschön, dass du wieder bei uns mieten möchtest! ' + wer + ' ist am ' + (o.d ? dat + '.' : dat) + ' noch frei.\n\nDamit ich den Mietvertrag vorbereiten kann, schick mir bitte kurz deine aktuellen Daten (Name, Anschrift, Telefon, E-Mail). So kann ich sicherstellen, dass sich seit dem letzten Mal nichts geändert hat.\n\nZur Reservierung bitte außerdem die Anzahlung von 10 € per PayPal an info@muellers-mietxpress.de senden (Name und Mietdatum einfach im Betreff angeben). Sobald beides bei mir eingegangen ist, bestätige ich dir den Termin mit allen Infos zur Abholung.\n\nMit freundlichen Grüßen\n' + sig,
+      stamm: 'Hallo,\n\nschön, dass du wieder bei uns mieten möchtest! ' + wer + ' ist noch frei.\n\nDamit ich den Mietvertrag vorbereiten kann, schick mir bitte kurz deine aktuellen Daten (Name, Anschrift, Telefon, E-Mail). So kann ich sicherstellen, dass sich seit dem letzten Mal nichts geändert hat.\n\nZur Reservierung bitte außerdem die Anzahlung von 10 € per PayPal an info@muellers-mietxpress.de senden (Name und Mietdatum einfach im Betreff angeben). Sobald beides bei mir eingegangen ist, bestätige ich dir den Termin mit allen Infos zur Abholung.\n\nMit freundlichen Grüßen\n' + sig,
       avail: 'Hallo,\nja, ' + (o.art && GEN[o.art] ? GEN[o.art] + ' ' + (DISP[o.art] || o.art) + ' wäre' : 'das wäre') + ' da noch verfügbar.\n\nMit freundlichen Grüßen\n' + sig,
       res: 'Hallo lieber Kunde,\nfür die Reservierung sende bitte 10 € per PayPal an info@muellers-mietxpress.de\nName und Mietdatum einfach im Betreff angeben.\n\nSobald die Anzahlung bei mir eingegangen ist, ist ' + fest + ' und ich schicke dir alle weiteren Infos zur Abholung.\n\nMit freundlichen Grüßen\n' + sig,
       best: 'Hallo lieber Kunde,\nvielen Dank für deine Buchung! 🙏\n\n' +
@@ -2751,10 +2751,10 @@
           h('label', {}, h('small', {}, 'Abholzeit'), h('div', { style: 'display:flex;gap:6px' }, hSel, mSel))),
         h('label', { class: 'calrow' }, known, h('span', {}, 'Name, Adresse und E-Mail sind schon bekannt'))),
       mk('avail', '0. Anfrage: noch verfügbar'),
-      mk('stamm', '0b. Stammkunde: Daten prüfen + PayPal'),
       mk('res', '1. Reservierung (PayPal)'),
       mk('best', '2. Bestätigung mit Infos', 'Ohne Datum und Zeit bleiben [DATUM] und [UHRZEIT] stehen.'),
-      mk('bank', '3. Nur wenn kein PayPal: Überweisung'))));
+      mk('stamm', '3. Stammkunde: Daten prüfen + PayPal', 'Für Kunden, die schon einmal gemietet haben. Nur das Produkt wird eingesetzt.'),
+      mk('bank', '4. Nur wenn kein PayPal: Überweisung'))));
     fill();
   }
 
